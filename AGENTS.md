@@ -16,7 +16,9 @@ Each folder in `extractors/` has a `script.<label>.js` and `site.json`. Add a si
 
 ## Maintain extractor notes
 
-Read [Extractor Notes](Extractor%20Notes.md) before adding or debugging a site. When investigation, fixtures, live testing, or review reveals a reusable pattern or site-specific quirk, update the notes in the same change. Record the observed behavior, the check or workaround, and what was actually verified. Correct outdated entries as the site changes. Keep portable-only findings in the portable repository and put machine-specific setup in `AGENTS.local.md`.
+Read [Extractor Notes](Extractor%20Notes.md) before adding or debugging a site. When investigation, fixtures, live testing, or review reveals a reusable pattern or site-specific quirk, update the notes in the same change. For every pattern or quirk observed in this repository, cite the actual site script using repository-relative Markdown links and grounded claims. Record the observed behavior, the check or workaround, and what was actually verified (keeping verified and unverified results distinct). Correct outdated entries as the site changes. Keep any general guidance free of private site names, identifying routes, domains, site-specific formats, links, or example content, and put machine-specific setup in `AGENTS.local.md`.
+
+Assign all documentation writing and updates to Neon low. When working on documentation, Neon low may independently identify and fix inconsistencies or propose and implement better approaches it discovers—including in extractor code, build tooling, tests, workflow, or docs within the task's scope. Sol low remains reviewer-only for documentation tasks and must review the entire resulting diff, share feedback with Neon, and clear the final revision before Neon commits.
 
 ## Required workflow for changes
 
