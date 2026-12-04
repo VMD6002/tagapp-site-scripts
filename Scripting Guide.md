@@ -2,6 +2,20 @@ A site script tells TagApp what the current page is: its title, cover, a stable 
 
 ## Site setup and verification
 
+### Add an extractor
+
+Run the scaffold from the target repository:
+
+```bash
+bun tools/new-site.ts example --name "Example" --host www.example.com
+```
+
+Repeat `--host` for additional exact hosts. The command creates `extractors/example/site.json` and `extractors/example/script.example.js`. An extractor must contain exactly one `script.<label>.js` and one `site.json`. The label helps you find the file in an editor. The build discovers the folder automatically and uses `site.json` for the site name, hosts, paths, and presets.
+
+Replace the starter with the script body and add one of the hook files from the [hooks reference](#6-site-hooks) beside it if needed. Set the corresponding enabled field in `site.json` to enable a hook. Update [Supported.md](Supported.md) with the coverage you verified, then run `bun tools/build-sites.ts`. Import the updated JSON from `bundles/`.
+
+TagApp assigns each exact host to one site per profile before checking path patterns. Put disjoint routes on the same host in the same extractor. The build rejects duplicate site names and exact hosts within each bundle.
+
 ### Choose hosts and paths
 
 - Support the English site. Omit language-specific subdomains. Check mobile or alternate domains separately when they serve a distinct English site.

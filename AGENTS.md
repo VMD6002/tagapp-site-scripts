@@ -1,9 +1,13 @@
 # TagApp 7.0 SFW site scripts
 
-- Edit `reddit-sfw.js` directly and run `bun build-sites.ts` to validate the script and generate `sfw-sites.json`. The bundle includes Reddit, YouTube, X, and Instagram.
+- Edit `extractors/reddit/script.reddit.js` directly and run `bun tools/build-sites.ts` to validate the script and generate `bundles/sfw-sites.json`. The bundle includes Reddit, YouTube, X, and Instagram.
 - The generated script supports new Reddit galleries and crossposted galleries, native images and GIFs, and native video. It uses Reddit's HLS playlist for `v.redd.it` videos.
 - Join `extraData` entries with `"\n\n"` so there is a blank line between entries.
 - Keep credentials, cookies, API keys, and other secrets out of this directory and logs.
+
+## Layout
+
+Each folder in `extractors/` has a `script.<label>.js` and `site.json`. Add a site with `bun tools/new-site.ts <slug> --name "Site Name" --host www.example.com`, then complete the generated files and update `Supported.md`. See `Scripting Guide.md` for authoring and verification.
 
 ## Site host and navigation checks
 

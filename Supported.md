@@ -1,0 +1,10 @@
+# Supported sites
+
+SPA support follows in-page navigation. Scroll support follows the active item in a feed as you scroll.
+
+| Site | SPA | Scroll | Coverage |
+| --- | --- | --- | --- |
+| Instagram | No | No | Standalone posts, Reels, and legacy video routes. Direct photos and yt-dlp video. |
+| Reddit | Yes | Yes | Feeds and post routes, including galleries, direct media, and HLS video. |
+| X | No | No | Standalone status URLs with photos, galleries, videos, or animated GIFs. |
+| YouTube | Yes | No | Watch pages and Shorts. yt-dlp video. |
