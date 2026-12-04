@@ -1,0 +1,164 @@
+{
+  "Instagram": {
+    "name": "Instagram",
+    "hosts": [
+      "www.instagram.com"
+    ],
+    "script": "const post = location.pathname.match(/^\\/(p|reels?|tv)\\/([\\w-]+)\\/?$/);\nif (!post) return;\n\nconst [, route, shortcode] = post;\nconst details = await sh.waitFor(() => {\n  const article = document.querySelector(\"main article\");\n  const video = article?.querySelector(\"video\");\n  const ogVideo = document.querySelector('meta[property=\"og:video\"]')?.content;\n  const ogImage = sh.getOgImage();\n  const photos = Array.from(article?.querySelectorAll('img[alt]:not([alt*=\"profile picture\" i])') ?? [])\n    .filter((image) => image.naturalWidth >= 240 && image.src)\n    .map((image) => image.currentSrc || image.src);\n  if (route !== \"p\" || video || ogVideo) {\n    return { video: true, cover: video?.poster || ogImage || photos[0] };\n  }\n  if (photos.length || ogImage) return { photos: [...new Set(photos.length ? photos : [ogImage])] };\n  return null;\n}, { timeout: 10000 });\nif (!details) return;\n\nconst title = document.querySelector('meta[property=\"og:title\"]')?.content?.trim();\nctdls.identifier = `insta_${shortcode}`;\nctdls.title = title || `Instagram post ${shortcode}`;\nctdls.url = `https://www.instagram.com/${route === \"reels\" ? \"reel\" : route}/${shortcode}/`;\nif (details.video) {\n  ctdls.cover = details.cover;\n  ctdls.downloadType = \"yt-dlp\";\n} else if (details.photos.length === 1) {\n  ctdls.cover = ctdls.contentUrl = details.photos[0];\n  ctdls.downloadType = \"direct\";\n} else {\n  ctdls.cover = details.photos[0];\n  ctdls.contentUrls = details.photos;\n  ctdls.downloadType = \"direct-gallery\";\n}\n",
+    "matchPatterns": [
+      "/p/*",
+      "/reel/*",
+      "/reels/*",
+      "/tv/*"
+    ],
+    "mainWorld": false,
+    "allFrames": false,
+    "download": {
+      "presets": [
+        {
+          "label": "1080p",
+          "value": "-S res:1080"
+        },
+        {
+          "label": "720p",
+          "value": "-S res:720"
+        },
+        {
+          "label": "480p",
+          "value": "-S res:480"
+        },
+        {
+          "label": "360p",
+          "value": "-S res:360"
+        },
+        {
+          "label": "Best",
+          "value": ""
+        }
+      ],
+      "defaultPreset": {
+        "label": "480p",
+        "value": "-S res:480"
+      }
+    }
+  },
+  "Reddit": {
+    "name": "Reddit",
+    "hosts": [
+      "www.reddit.com",
+      "sh.reddit.com"
+    ],
+    "script": "// Reddit SFW (New Shreddit): galleries & crossposted galleries (direct-gallery), v.redd.it direct-stream + native image/GIF/video.\n// Use a single `Best: \"\"` preset or your usual video download presets.\nconst deckHelper = (() => {\n  const baseUrl = /* __DECK_URL__ */ \"\";\n  let tabId;\n  const origin = () => typeof location === \"undefined\" ? undefined : location.origin;\n\n  async function resolve({ server, scope, item, genres, signal }) {\n    try {\n      if (!baseUrl || !origin()) return null;\n      const timeout = AbortSignal.timeout(1500);\n      const response = await fetch(baseUrl + \"/api/resolve\", {\n        method: \"POST\",\n        headers: { \"Content-Type\": \"application/json\" },\n        body: JSON.stringify({ server, origin: origin(), scope, item, genres }),\n        signal: signal ? AbortSignal.any([signal, timeout]) : timeout,\n      });\n      if (!response.ok) return null;\n      const { serverId, defaultTags, groups, alreadySaved, savedTags, savedGroups } = await response.json();\n      return { serverId, defaultTags, groups, alreadySaved, savedTags, savedGroups };\n    } catch {\n      return null;\n    }\n  }\n\n  function connectLive({ server, scope, item, genres, onPush, signal }) {\n    if (!baseUrl || typeof window === \"undefined\" || typeof document === \"undefined\"\n      || typeof WebSocket === \"undefined\" || !origin() || signal?.aborted) return;\n\n    let wsUrl;\n    try {\n      wsUrl = new URL(baseUrl + \"/ws\");\n      if (wsUrl.protocol === \"https:\") wsUrl.protocol = \"wss:\";\n      else if (wsUrl.protocol === \"http:\") wsUrl.protocol = \"ws:\";\n      else return;\n      tabId ??= globalThis.crypto?.randomUUID?.() ?? Math.random().toString(36).slice(2);\n    } catch {\n      return;\n    }\n\n    let socket;\n    let timer;\n    let stopped = false;\n    let delay = 500;\n    const send = (type) => {\n      try {\n        if (socket?.readyState !== WebSocket.OPEN) return;\n        socket.send(JSON.stringify({\n          type, serverId: server, origin: origin(), tabId, scope, item, genres,\n          visible: document.visibilityState === \"visible\",\n        }));\n      } catch {}\n    };\n    const updateVisibility = () => send(\"tab:state\");\n    const stop = () => {\n      stopped = true;\n      clearTimeout(timer);\n      document.removeEventListener(\"visibilitychange\", updateVisibility);\n      window.removeEventListener(\"pagehide\", stop);\n      signal?.removeEventListener(\"abort\", stop);\n      try { socket?.close(); } catch {}\n    };\n    const retry = () => {\n      if (stopped) return;\n      timer = setTimeout(connect, delay);\n      delay = Math.min(delay * 2, 30_000);\n    };\n    function connect() {\n      if (stopped) return;\n      try {\n        socket = new WebSocket(wsUrl);\n      } catch {\n        retry();\n        return;\n      }\n      socket.onopen = () => {\n        if (stopped) return;\n        delay = 500;\n        send(\"tab:hello\");\n      };\n      socket.onclose = retry;\n      socket.onmessage = ({ data }) => {\n        if (stopped) return;\n        try {\n          const push = JSON.parse(data);\n          if (push.type === \"deck:push\" && push.serverId === server\n            && (push.itemId == null || push.itemId === item.id)) {\n            onPush({ defaultTags: push.defaultTags, groups: push.groups });\n          }\n        } catch {}\n      };\n    }\n\n    document.addEventListener(\"visibilitychange\", updateVisibility);\n    window.addEventListener(\"pagehide\", stop);\n    signal?.addEventListener(\"abort\", stop, { once: true });\n    connect();\n    return stop;\n  }\n\n  async function enrich(details, { server, scope, genres = [], signal, onPush }) {\n    const { identifier: id, title, url, cover, defaultTags: baseTags } = details;\n    const context = { server, scope, item: { id, title, url, cover, baseTags }, genres, signal };\n    const apply = (result) => {\n      if (Array.isArray(result?.defaultTags)) details.defaultTags = result.defaultTags;\n      if (Array.isArray(result?.groups)) details.groups = result.groups;\n    };\n    const resolved = await resolve(context);\n    if (signal?.aborted) return details;\n    apply(resolved);\n    if (onPush) {\n      connectLive({ ...context, onPush(push) {\n        apply(push);\n        onPush({ ...details });\n      } });\n    }\n    return details;\n  }\n\n  return { resolve, connectLive, enrich };\n})();\n\nconst BASE = \"https://www.reddit.com\";\nconst REDDIT_HOST_RE = /(^|\\.)(?:reddit\\.com|redd\\.it|redditmedia\\.com)$/i;\nconst COMMENTS_PATH_RE = /^\\/(?:(?:r|u|user)\\/[^/]+\\/)?comments\\/([a-z0-9]+)(?:\\/|$)/i;\nconst GALLERY_PATH_RE = /^\\/gallery\\/([a-z0-9]+)(?:\\/|$)/i;\n// preview.redd.it/<slug>-v0-<id>.<ext>, preview.redd.it/<id>.<ext>, i.redd.it/<id>.<ext>\nconst IREDD_RE = /^https?:\\/\\/(?:preview|i)\\.redd\\.it\\/(?:[^/?#]*-v\\d+-)?([a-z0-9]+)\\.(jpe?g|png|gif|webp)(?:[?#]|$)/i;\nconst VREDD_RE = /^https?:\\/\\/v\\.redd\\.it\\/([a-z0-9]+)\\//i;\nconst EXPIRING_RE = /[?&](?:s|a)=/i;\nconst VIDEO_SEL = \"shreddit-player, shreddit-player-2, shreddit-player-static, shreddit-player-static-hlsjs\";\nconst IMG_SEL = \"img[data-post-media-primary], img.preview-img, shreddit-aspect-ratio img.media-lightbox-img\";\nconst PLAYER_HYDRATE_MS = 5000;\nconst PLAYER_POLL_MS = 500;\nconst MEDIA_RETRY_MS = 400;\nconst MEDIA_MAX_RETRIES = 5;\n\nconst attr = (el, ...names) => names.map((n) => el.getAttribute(n)).find(Boolean) || \"\";\nconst clean = (s) => String(s ?? \"\").replace(/\\s+/g, \" \").trim();\nconst elSrc = (el) => (el?.getAttribute(\"src\") ? el.src || el.getAttribute(\"src\") : \"\");\nconst normExt = (e) => e.toLowerCase().replace(/^jpeg$/, \"jpg\");\nconst parseUrl = (u, base = location.href) => { try { return u ? new URL(u, base) : null; } catch { return null; } };\nconst isRedditHost = (u) => Boolean(u && REDDIT_HOST_RE.test(u.hostname));\nconst postPath = (u) => {\n  const url = u instanceof URL ? u : parseUrl(u);\n  if (!isRedditHost(url)) return null;\n  const g = url.pathname.match(GALLERY_PATH_RE);\n  if (g) return { kind: \"gallery\", id: g[1].toLowerCase() };\n  const c = url.pathname.match(COMMENTS_PATH_RE);\n  return c ? { kind: \"comments\", id: c[1].toLowerCase() } : null;\n};\nconst parseSrcset = (s) => (s || \"\").split(/,\\s+/).map((e) => e.trim().split(/\\s+/)).filter(([u]) => u);\n\n// Widest preview from srcset, else img.src\nconst highestRes = (img) => {\n  if (!img) return \"\";\n  const best = parseSrcset(img.getAttribute(\"srcset\"))\n    .map(([u, d]) => ({ u, w: Number.parseFloat(d) || 0 }))\n    .sort((a, b) => b.w - a.w)[0];\n  return (best?.w ? best.u : \"\") || elSrc(img) || best?.u || \"\";\n};\n\nconst playerSources = (el) =>\n  [...el.querySelectorAll(\"source\")].map(elSrc).concat(el.getAttribute(\"src\") || \"\").filter(Boolean);\n\nconst videoUrl = (sources) =>\n  sources.find((u) => !/\\.m3u8(?:[?#]|$)/i.test(u) && /\\.mp4(?:[?#]|$)|[?&]format=mp4\\b/i.test(u)) || \"\";\n\nconst withExpiring = (details) =>\n  details.contentUrl && EXPIRING_RE.test(details.contentUrl)\n    ? { ...details, defaultTags: [...(details.defaultTags || []), \"local:expiring\"] }\n    : details;\n\nconst original = (u) => {\n  const m = String(u || \"\").trim().match(IREDD_RE);\n  return m ? `https://i.redd.it/${m[1]}.${normExt(m[2])}` : \"\";\n};\n\nconst domGallery = (post) => {\n  const slides = [...(post.querySelector(\"gallery-carousel\")?.querySelectorAll(\"li\") || [])];\n  const urls = slides.map((li) => {\n    const img = li.querySelector(\"img.media-lightbox-img\") || li.querySelector(\"img\");\n    if (!img) return \"\";\n    return [\"src\", \"data-lazy-src\", \"srcset\", \"data-lazy-srcset\"]\n      .flatMap((n) => parseSrcset(img.getAttribute(n)).map(([u]) => u))\n      .map(original)\n      .find(Boolean) || \"\";\n  });\n  return urls.length && urls.every(Boolean) ? urls : null;\n};\n\nconst galleryOf = (d) => {\n  const items = d?.gallery_data?.items;\n  if (!Array.isArray(items) || !items.length) return null;\n  const urls = items.map(({ media_id: id }) => {\n    const m = d.media_metadata?.[id];\n    if (!id || m?.status !== \"valid\") return \"\";\n    const ext = String(m.m || \"\").match(/^image\\/([a-z0-9]+)$/i)?.[1];\n    return ext ? `https://i.redd.it/${id}.${normExt(ext)}` : \"\";\n  }).filter(Boolean);\n  return urls.length ? { id: String(d.id || \"\").toLowerCase(), urls } : null;\n};\n\n// Bounded LRU cache for .json crosspost/gallery lookups (avoids re-fetching after modal close)\nconst resolved = new Map();\nconst inflight = new Map();\nconst cacheSet = (k, v) => {\n  if (resolved.has(k)) resolved.delete(k);\n  else if (resolved.size >= 100) resolved.delete(resolved.keys().next().value);\n  resolved.set(k, v);\n};\nconst resolvePost = (href, onDone) => {\n  if (resolved.has(href)) return resolved.get(href);\n  if (inflight.has(href)) {\n    inflight.set(href, onDone);\n    return null;\n  }\n  inflight.set(href, onDone);\n  (async () => {\n    let dest = href;\n    let gallery = null;\n    let failed = false;\n    try {\n      let url = parseUrl(href);\n      if (url) dest = url.href;\n      for (let i = 0; i < 3; i++) {\n        const p = postPath(url);\n        if (!p) break;\n        const res = await fetch(`${location.origin}/comments/${p.id}.json?raw_json=1`, { signal: AbortSignal.timeout(10_000) });\n        if (!res.ok) {\n          failed = true;\n          break;\n        }\n        const d = (await res.json())[0]?.data?.children?.[0]?.data;\n        const parent = d?.crosspost_parent_list?.[0];\n        gallery = galleryOf(parent) || galleryOf(d);\n        const nextRaw = parent?.url || d?.url;\n        if (gallery || !nextRaw) break;\n        const next = parseUrl(nextRaw, url.href);\n        if (!next || postPath(next)?.id === p.id) break;\n        url = next;\n        dest = url.href;\n      }\n    } catch {\n      failed = true;\n      dest = parseUrl(href)?.href || href;\n    }\n    if (!failed) cacheSet(href, { dest, gallery });\n    const notify = inflight.get(href);\n    inflight.delete(href);\n    if (!failed) notify?.();\n  })();\n  return null;\n};\n\n// Track first-seen timestamp per unhydrated player (elapsed-time bound instead of fixed retry count)\nconst playerSeenAt = new WeakMap();\n// Track bounded retry attempts when a media post hasn't rendered its image or player yet\nconst mediaRetries = new WeakMap();\n\nconst classify = (post, trigger, signal) => {\n  if (!post) return null;\n  const type = attr(post, \"post-type\").toLowerCase();\n  if ([\"text\", \"self\", \"poll\"].includes(type)) return null;\n\n  const permUrl = parseUrl(attr(post, \"permalink\"), BASE);\n  const fullPermalink = permUrl?.href || \"\";\n  if (!fullPermalink) return null;\n\n  const postId = (attr(post, \"id\").match(/^t3_([a-z0-9]+)/i)?.[1] || postPath(permUrl)?.id || \"\").toLowerCase();\n  const pagePost = postPath(location.href);\n  if (pagePost?.kind === \"comments\" && postId && postId !== pagePost.id) return \"pending\";\n  const title = clean(attr(post, \"post-title\", \"title\")) || clean(post.querySelector(\"h1, h2, h3\")?.textContent);\n  const subName = attr(post, \"subreddit-name\");\n  const sub = attr(post, \"subreddit-prefixed-name\") || (subName ? `r/${subName}` : \"\");\n  const author = attr(post, \"author\");\n  const href = attr(post, \"content-href\", \"url\");\n  const hrefUrl = parseUrl(href);\n  const hrefInfo = postPath(hrefUrl);\n  const xId = hrefInfo && hrefInfo.id !== postId ? hrefInfo.id : \"\";\n\n  const extra = [sub && `Subreddit: ${sub}`, author && author !== \"[deleted]\" && `Author: u/${author}`, `Source: ${fullPermalink}`].filter(Boolean).join(\"\\n\\n\");\n  const reddit = (id, url) => ({\n    site: \"Reddit\",\n    identifier: id ? `reddit_${id}` : `reddit_${sh.getUniqueIdFromString(url)}`,\n    url,\n    title: title || postId,\n    defaultTags: [\"Site:Reddit\"],\n    extraData: `\\n${extra}`,\n  });\n  const gallery = ({ id, urls }) => {\n    const base = id && id !== postId ? reddit(id, `${BASE}/comments/${id}`) : reddit(postId, fullPermalink);\n    return { ...base, downloadType: \"direct-gallery\", contentUrls: urls, cover: urls[0] };\n  };\n\n  if (type === \"gallery\" || post.querySelector(\"gallery-carousel\") || hrefInfo?.kind === \"gallery\") {\n    const owner = xId ? (hrefInfo?.kind === \"gallery\" ? xId : \"\") : postId;\n    const urls = (!xId || owner) && domGallery(post);\n    if (urls) return gallery({ id: owner, urls });\n    const r = resolvePost(xId ? href : fullPermalink, () => trigger(0));\n    if (!r) return \"pending\";\n    return r.gallery ? gallery(r.gallery) : null;\n  }\n\n  if (xId && hrefInfo?.kind === \"comments\") {\n    const r = resolvePost(href, () => trigger(0));\n    if (!r) return \"pending\";\n    if (r.gallery) return gallery(r.gallery);\n    if (!isRedditHost(parseUrl(r.dest))) return null;\n  } else if (type === \"link\" && href && !isRedditHost(hrefUrl)) {\n    return null;\n  }\n\n  const box = post.querySelector('div[slot=\"post-media-container\"]') || post;\n  const base = reddit(postId, fullPermalink);\n\n  const player = box.querySelector(VIDEO_SEL);\n  if (player) {\n    const sources = playerSources(player);\n    const preview = player.getAttribute(\"preview\") || \"\";\n    const vreddId = [...sources, preview].map((u) => u.match(VREDD_RE)?.[1]).find(Boolean);\n    const cover = player.getAttribute(\"poster\") || elSrc(box.querySelector(IMG_SEL)) || undefined;\n    if (vreddId) {\n      return {\n        ...base,\n        downloadType: \"direct-stream\",\n        contentUrl: `https://v.redd.it/${vreddId}/HLSPlaylist.m3u8`,\n        ...(cover ? { cover } : {}),\n      };\n    }\n    if (!sources.length) {\n      const firstSeen = playerSeenAt.get(player) ?? Date.now();\n      playerSeenAt.set(player, firstSeen);\n      if (Date.now() - firstSeen < PLAYER_HYDRATE_MS) {\n        const retry = setTimeout(() => trigger(0), PLAYER_POLL_MS);\n        signal?.addEventListener(\"abort\", () => clearTimeout(retry), { once: true });\n        return \"pending\";\n      }\n    }\n    const direct = videoUrl(sources);\n    if (direct && cover) {\n      return withExpiring({ ...base, downloadType: \"direct\", contentUrl: direct, cover });\n    }\n    return { ...base, downloadType: \"yt-dlp\", ...(cover ? { cover } : {}) };\n  }\n\n  const img = box.querySelector(IMG_SEL);\n  const contentUrl = highestRes(img);\n  if (!contentUrl) {\n    const attempts = mediaRetries.get(post) ?? 0;\n    if (attempts < MEDIA_MAX_RETRIES) {\n      mediaRetries.set(post, attempts + 1);\n      const retry = setTimeout(() => trigger(0), MEDIA_RETRY_MS);\n      signal?.addEventListener(\"abort\", () => clearTimeout(retry), { once: true });\n      return \"pending\";\n    }\n    return null;\n  }\n  return withExpiring({ ...base, downloadType: \"direct\", contentUrl, cover: elSrc(img) || contentUrl });\n};\n\nsh.watchSPA(({ target, trigger, signal }) => {\n  const details = classify(target, trigger, signal);\n  if (!details || details === \"pending\") return details;\n  const subreddit = attr(target, \"subreddit-name\");\n  return deckHelper.enrich(details, {\n    server: \"sfw\",\n    scope: \"reddit-sfw\",\n    genres: subreddit ? [subreddit] : [],\n    signal,\n    onPush: typeof sh.setDetails === \"function\" ? (updated) => sh.setDetails(updated) : undefined,\n  });\n}, {\n  itemSelector: \"shreddit-post\",\n  pick: ({ url, locked }) => {\n    const pagePost = postPath(url);\n    if (pagePost) {\n      const byId = document.getElementById(`t3_${pagePost.id}`);\n      if (byId) return byId;\n      const posts = [...document.querySelectorAll(\"shreddit-post\")];\n      return posts.find((p) => postPath(parseUrl(attr(p, \"permalink\"), BASE))?.id === pagePost.id) || null;\n    }\n    return locked();\n  },\n  key: (post) => post ? attr(post, \"id\", \"permalink\") || null : null,\n});\n",
+    "mainWorld": false,
+    "allFrames": false,
+    "download": {
+      "presets": [
+        {
+          "label": "1080p",
+          "value": "-S res:1080"
+        },
+        {
+          "label": "720p",
+          "value": "-S res:720"
+        },
+        {
+          "label": "480p",
+          "value": "-S res:480"
+        },
+        {
+          "label": "360p",
+          "value": "-S res:360"
+        },
+        {
+          "label": "Best",
+          "value": ""
+        }
+      ],
+      "defaultPreset": {
+        "label": "480p",
+        "value": "-S res:480"
+      }
+    }
+  },
+  "X": {
+    "name": "X",
+    "hosts": [
+      "x.com",
+      "www.x.com",
+      "twitter.com",
+      "www.twitter.com",
+      "mobile.twitter.com"
+    ],
+    "script": "const status = location.pathname.match(/^\\/(i\\/web|[^/]+)\\/status\\/(\\d+)(?:\\/(?:photo|video)\\/\\d+)?\\/?$/);\nif (!status) return;\n\nconst [, author, id] = status;\nfunction belongsToPost(element, article) {\n  if (element.closest(\"article\") !== article) return false;\n  const card = element.closest('[role=\"link\"], [data-testid=\"card.wrapper\"]');\n  return !card || !article.contains(card);\n}\n\nconst post = await sh.waitFor(() => {\n  for (const article of document.querySelectorAll('article[data-testid=\"tweet\"]')) {\n    const permalink = Array.from(article.querySelectorAll(\"a[href]\")).find((link) =>\n      link.querySelector(\"time\") && link.pathname.endsWith(`/status/${id}`),\n    );\n    if (!permalink) continue;\n\n    const mediaLinks = Array.from(article.querySelectorAll('a[href*=\"/photo/\"]'))\n      .filter((link) => link.pathname.startsWith(`${permalink.pathname}/photo/`));\n    const photos = mediaLinks.map((link) => link.querySelector('img[src^=\"https://pbs.twimg.com/media/\"]'));\n    const video = Array.from(article.querySelectorAll('[data-testid=\"videoPlayer\"], [data-testid=\"videoComponent\"]'))\n      .find((element) => belongsToPost(element, article));\n    if (video || (photos.length && photos.every(Boolean))) {\n      return { article, video, photos: photos.filter(Boolean), pathname: permalink.pathname };\n    }\n  }\n  return null;\n}, { timeout: 8000 });\nif (!post) return;\n\nconst photos = [...new Set(post.photos.map((img) => {\n  const url = new URL(img.src);\n  url.searchParams.set(\"name\", \"orig\");\n  return url.href;\n}))];\n\nctdls.identifier = `x_${id}`;\nctdls.url = `https://x.com${post.pathname}`;\nconst text = Array.from(post.article.querySelectorAll('[data-testid=\"tweetText\"]'))\n  .find((element) => belongsToPost(element, post.article));\nctdls.title = text?.textContent.trim()\n  || (/^i(?:\\/web)?$/.test(author) ? `X post ${id}` : `Post by @${author}`);\nctdls.cover = post.video?.querySelector(\"video[poster]\")?.poster || post.photos[0]?.src || sh.getOgImage();\nif (post.video) {\n  ctdls.downloadType = \"yt-dlp\";\n} else if (photos.length === 1) {\n  ctdls.downloadType = \"direct\";\n  ctdls.contentUrl = photos[0];\n} else {\n  ctdls.downloadType = \"direct-gallery\";\n  ctdls.contentUrls = photos;\n}\n",
+    "matchPatterns": [
+      "/*/status/*"
+    ],
+    "mainWorld": false,
+    "allFrames": false,
+    "download": {
+      "presets": [
+        {
+          "label": "1080p",
+          "value": "-S res:1080"
+        },
+        {
+          "label": "720p",
+          "value": "-S res:720"
+        },
+        {
+          "label": "480p",
+          "value": "-S res:480"
+        },
+        {
+          "label": "360p",
+          "value": "-S res:360"
+        },
+        {
+          "label": "Best",
+          "value": ""
+        }
+      ],
+      "defaultPreset": {
+        "label": "480p",
+        "value": "-S res:480"
+      }
+    }
+  },
+  "YouTube": {
+    "name": "YouTube",
+    "hosts": [
+      "www.youtube.com"
+    ],
+    "script": "function videoId(url) {\n  const id = url.pathname === \"/watch\"\n    ? url.searchParams.get(\"v\")\n    : url.pathname.match(/^\\/shorts\\/([^/]+)\\/?$/)?.[1];\n  return /^[\\w-]{11}$/.test(id ?? \"\") ? id : null;\n}\n\nsh.watchSPA(async ({ url, signal }) => {\n  const id = videoId(url);\n  if (!id) return null;\n  sh.setDetails(null);\n\n  const video = await sh.waitFor(() => {\n    const player = document.querySelector(\n      url.pathname === \"/watch\" ? \"#movie_player\" : \"ytd-reel-video-renderer[is-active] .html5-video-player, ytm-reel-video-renderer[is-active] .html5-video-player, #shorts-player, #movie_player\",\n    );\n    const responses = [player?.getPlayerResponse?.(), window.ytInitialPlayerResponse];\n    const details = responses.map((response) => response?.videoDetails)\n      .find((candidate) => candidate?.videoId === id);\n    if (details?.title) return details;\n\n    const data = player?.getVideoData?.();\n    if (data?.video_id === id && data.title) return data;\n    return null;\n  }, { timeout: 10000, signal });\n\n  if (!video || signal.aborted) return null;\n  return {\n    identifier: `yt_${id}`,\n    title: video.title,\n    url: `https://www.youtube.com/watch?v=${id}`,\n    cover: video.thumbnail?.thumbnails?.at(-1)?.url || `https://i.ytimg.com/vi/${id}/hqdefault.jpg`,\n    downloadType: \"yt-dlp\",\n  };\n}, { key: (_target, url) => videoId(url) });\n",
+    "mainWorld": true,
+    "allFrames": false,
+    "download": {
+      "presets": [
+        {
+          "label": "1080p",
+          "value": "-S res:1080"
+        },
+        {
+          "label": "720p",
+          "value": "-S res:720"
+        },
+        {
+          "label": "480p",
+          "value": "-S res:480"
+        },
+        {
+          "label": "360p",
+          "value": "-S res:360"
+        },
+        {
+          "label": "Best",
+          "value": ""
+        }
+      ],
+      "defaultPreset": {
+        "label": "480p",
+        "value": "-S res:480"
+      }
+    }
+  }
+}
