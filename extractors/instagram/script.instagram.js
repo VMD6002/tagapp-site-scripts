@@ -19,7 +19,7 @@ const details = await sh.waitFor(() => {
 if (!details) return;
 
 const title = document.querySelector('meta[property="og:title"]')?.content?.trim();
-ctdls.identifier = `insta_${shortcode}`;
+ctdls.identifier = `instagram_${shortcode}`;
 ctdls.title = title || `Instagram post ${shortcode}`;
 ctdls.url = `https://www.instagram.com/${route === "reels" ? "reel" : route}/${shortcode}/`;
 if (details.video) {

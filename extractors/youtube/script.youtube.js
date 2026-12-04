@@ -26,7 +26,7 @@ sh.watchSPA(async ({ url, signal }) => {
 
   if (!video || signal.aborted) return null;
   return {
-    identifier: `yt_${id}`,
+    identifier: `youtube_${id}`,
     title: video.title,
     url: `https://www.youtube.com/watch?v=${id}`,
     cover: video.thumbnail?.thumbnails?.at(-1)?.url || `https://i.ytimg.com/vi/${id}/hqdefault.jpg`,

@@ -22,13 +22,14 @@ export async function newSite(root: string, args: string[]) {
   if (new Set(hosts).size !== hosts.length) throw new Error("Each host must be listed once");
 
   const directory = join(root, "extractors", slug);
+  const prefix = slug.replace(/-/g, "");
   await mkdir(directory);
   try {
     await writeFile(join(directory, "site.json"), JSON.stringify({
       name, hosts, mainWorld: false, allFrames: false,
     }, null, 2) + "\n", { flag: "wx" });
     await writeFile(join(directory, `script.${slug}.js`),
-      "// Replace this starter with an item check and populate ctdls.\nreturn;\n",
+      `// Replace this starter with an item check and populate ctdls.\n// ctdls.identifier = \`${prefix}_\${id}\`;\nreturn;\n`,
       { flag: "wx" });
   } catch (error) {
     await rm(directory, { recursive: true, force: true });

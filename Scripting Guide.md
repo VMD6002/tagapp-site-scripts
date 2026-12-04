@@ -39,7 +39,11 @@ TagApp assigns each exact host to one site per profile before checking path patt
 
 ### Titles, tags, and presets
 
-- Use a stable site-prefixed identifier and a canonical item URL. Keep the displayed title. Strip a site suffix only if the site actually adds it. For modals, use the item title when the document title still describes the listing.
+- Use a stable site-prefixed identifier (`<prefix>_<id>`) and a canonical item URL. The extractor folder `<slug>` is the source of truth for `<prefix>` (lowercased alphanumerics only, stripping hyphens if any). When choosing a new `<slug>`, start from the canonical site's second-level domain lowercased with non-alphanumerics stripped (for example, `www.example-site.com` → `examplesite`), using a distinct service subdomain when the site lives on a shared host (for example, `service.host.example` → `service`), or including the TLD or established site name when the bare domain label would be ambiguous or overly generic. Apply only three exceptions to `<prefix>_<id>`:
+  - **Separate ID spaces on one site (or multi-source aggregators):** add a lowercase type or source infix (`<prefix>_<type>_<id>` or `<prefix>_<source>_<sourceKey>_<id>`). When the infix names an upstream source site, derive `<source>` by the same slug rule (and share the primary source's slug across mirror hosts that share one ID space).
+  - **Sister or mirror sites sharing one ID space:** use the primary site's `<prefix>_` across both extractors so items deduplicate.
+  - **Cross-site embeds:** reuse the canonical source extractor's `<prefix>_` when emitting that source's native item ID.
+  Check existing extractors before finalizing a new prefix, and never rename a prefix or infix once items have been indexed in TagApp, because changing `identifier` breaks duplicate detection. Keep the displayed title. Strip a site suffix only if the site actually adds it. For modals, use the item title when the document title still describes the listing.
 - TagApp supplies `Site:<name>` by default. Append additional tags to `ctdls.defaultTags`, or include the site tag when returning a replacement array.
 - For general yt-dlp video sites, offer 1080p, 720p, 480p, and 360p with `-S res:<height>`, plus **Best** with empty flags. Use 480p as the default unless the site needs a different preset scheme. Direct file and gallery downloads use their media URLs and hide these presets.
 - Use site-specific format IDs when the extractor exposes them. Confirm the default preset is one of the available options, and test what the flags select before assuming the label is accurate.
@@ -663,7 +667,7 @@ A userscript manager (Tampermonkey and the like) can do the site script's job. G
 const details = {
   site: "Example",                       // the site's name in TagApp
   title: document.title,
-  identifier: `example.com_${location.pathname.split("/").pop()}`,
+  identifier: `example_${location.pathname.split("/").pop()}`,
   url: location.href,
   defaultTags: ["Site:Example"],
   cover: document.querySelector("meta[property='og:image']")?.content,

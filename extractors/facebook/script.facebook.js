@@ -127,7 +127,7 @@ sh.watchSPA(async ({ url, signal }) => {
   if (!media || signal.aborted) return null;
 
   return {
-    identifier: `fb_${permalink.id}`,
+    identifier: `facebook_${permalink.id}`,
     url: permalink.url,
     title: media.title || title(document.title) || `Facebook ${permalink.kind} ${permalink.id}`,
     cover: media.cover || media.photos?.[0],
