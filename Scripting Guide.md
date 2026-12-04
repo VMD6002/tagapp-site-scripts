@@ -45,7 +45,7 @@ TagApp assigns each exact host to one site per profile before checking path patt
   - **Cross-site embeds:** reuse the canonical source extractor's `<prefix>_` when emitting that source's native item ID.
   Check existing extractors before finalizing a new prefix, and never rename a prefix or infix once items have been indexed in TagApp, because changing `identifier` breaks duplicate detection. Keep the displayed title. Strip a site suffix only if the site actually adds it. For modals, use the item title when the document title still describes the listing.
 - TagApp supplies `Site:<name>` by default. Append additional tags to `ctdls.defaultTags`, or include the site tag when returning a replacement array.
-- For general yt-dlp video sites, offer 1080p, 720p, 480p, and 360p with `-S res:<height>`, plus **Best** with empty flags. Use 480p as the default unless the site needs a different preset scheme. Direct file and gallery downloads use their media URLs and hide these presets.
+- For general yt-dlp video sites, offer 1080p, 720p, 480p, and 360p with `-S res:<height>`, plus **None** with empty flags. Use 480p as the default unless the site needs a different preset scheme. Direct file and gallery downloads use their media URLs and hide these presets.
 - Use site-specific format IDs when the extractor exposes them. Confirm the default preset is one of the available options, and test what the flags select before assuming the label is accurate.
 
 ### Build, import, and check
