@@ -4,7 +4,7 @@ SPA support follows in-page navigation. Scroll support follows the active item i
 
 | Site | SPA | Scroll | Coverage |
 | --- | --- | --- | --- |
-| Facebook | No | No | Standalone photo, media post, video, and Reel permalinks. Direct photos and yt-dlp video. |
+| Facebook | No | No | Standalone photo, media post, video, and Reel permalinks. Direct photos and yt-dlp video. In an injected tab, leaving the item clears the clip. |
 | Instagram | No | No | Standalone posts, Reels, and legacy video routes. Direct photos and yt-dlp video. |
 | Reddit | Yes | Yes | Feeds and post routes, including galleries, direct media, and HLS video. |
 | X | No | No | Standalone status URLs with photos, galleries, videos, or animated GIFs. |

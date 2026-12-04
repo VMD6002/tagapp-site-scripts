@@ -1,5 +1,5 @@
 const origin = "https://www.facebook.com";
-const hosts = new Set(["www.facebook.com", "m.facebook.com", "facebook.com"]);
+const hosts = new Set(["www.facebook.com", "m.facebook.com"]);
 const numericId = /^\d+$/;
 const postId = /^(?:\d+|pfbid[A-Za-z0-9]+)$/;
 
@@ -37,9 +37,6 @@ function parsePermalink(url) {
   return null;
 }
 
-const permalink = parsePermalink(new URL(location.href));
-if (!permalink) return;
-
 function linkedItem(href) {
   if (!href) return null;
   try {
@@ -64,7 +61,7 @@ function meta(name) {
   return document.querySelector(`meta[property="og:${name}"]`)?.content?.trim();
 }
 
-function matches(link) {
+function matches(link, permalink) {
   const item = linkedItem(link);
   return item?.id === permalink.id && (item.kind === permalink.kind || permalink.kind === "post");
 }
@@ -74,50 +71,68 @@ function title(...values) {
     .find((value) => value && !/^(?:Facebook|Log in(?: or sign up)?(?: to view)?|Page not found)$/i.test(value));
 }
 
-const media = await sh.waitFor(() => {
-  if (!matches(location.href)) return null;
+const articleSelector = 'article, [role="article"]';
 
-  const scope = [...document.querySelectorAll('article, [role="article"]')].find((article) =>
-    [...article.querySelectorAll("a[href]")].some((link) => matches(link.href)));
-  const metadataMatches = matches(meta("url"))
-    || matches(document.querySelector('link[rel="canonical"]')?.href);
-  const cover = metadataMatches ? photoUrl(meta("image")) : undefined;
-  const metadataTitle = metadataMatches ? title(meta("title"), meta("description")) : undefined;
-  const message = scope?.querySelector('[data-ad-preview="message"]')?.textContent;
-  const video = (scope ?? (permalink.kind === "video" ? document : null))?.querySelector("video");
-  const videoMetadata = metadataMatches && (meta("video") || meta("video:url")
-    || meta("video:secure_url") || meta("type")?.startsWith("video"));
+function belongsTo(article, element) {
+  return element.closest(articleSelector) === article
+    && !element.closest('[aria-label^="Comment by "], [aria-label^="Reply by "]');
+}
 
-  if (video || videoMetadata || (permalink.kind === "video" && cover && metadataTitle)) {
-    return { kind: "yt-dlp", cover: photoUrl(video?.poster) || cover, title: title(message, metadataTitle) };
-  }
+sh.watchSPA(async ({ url, signal }) => {
+  const permalink = parsePermalink(url);
+  if (!permalink) return null;
+  sh.setDetails(null);
 
-  if (permalink.kind === "photo" && cover) {
-    return { kind: "direct", photos: [cover], title: metadataTitle };
-  }
+  const media = await sh.waitFor(() => {
+    const scope = [...document.querySelectorAll(articleSelector)].find((article) =>
+      [...article.querySelectorAll("a[href]")].some((link) =>
+        belongsTo(article, link) && matches(link.href, permalink)));
+    const metadataUrl = meta("url") || document.querySelector('link[rel="canonical"]')?.href;
+    const metadataMatches = matches(metadataUrl, permalink);
+    const cover = metadataMatches ? photoUrl(meta("image")) : undefined;
+    const metadataTitle = metadataMatches ? title(meta("title"), meta("description")) : undefined;
+    const message = [...(scope?.querySelectorAll('[data-ad-preview="message"]') ?? [])]
+      .find((element) => belongsTo(scope, element))?.textContent;
+    const video = [...(scope?.querySelectorAll("video") ?? [])]
+      .find((element) => belongsTo(scope, element) && element.getClientRects().length);
+    const videoMetadata = metadataMatches && (meta("video") || meta("video:url")
+      || meta("video:secure_url") || meta("type")?.startsWith("video"));
 
-  const photoScope = scope ?? (permalink.kind === "photo"
-    ? document.querySelector('[role="dialog"]') ?? document.querySelector('main, [role="main"]')
-    : null);
-  const photos = [...new Set([...(photoScope?.querySelectorAll('a[href] img') ?? [])]
-    .filter((img) => {
-      const item = linkedItem(img.closest("a")?.href);
-      return item?.kind === "photo" && (permalink.kind === "post" || item.id === permalink.id);
-    })
-    .map((img) => photoUrl(img.currentSrc || img.src))
-    .filter(Boolean))];
-  if (photos.length) {
-    return { kind: photos.length === 1 ? "direct" : "direct-gallery", photos, title: title(message, metadataTitle) };
-  }
+    if (permalink.kind !== "photo" &&
+      (video || videoMetadata || (permalink.kind === "video" && cover && metadataTitle))) {
+      return { kind: "yt-dlp", cover: photoUrl(video?.poster) || cover, title: title(message, metadataTitle) };
+    }
 
-  return null;
-}, { timeout: 5000 });
-if (!media || !matches(location.href)) return;
+    if (permalink.kind === "photo" && cover) {
+      return { kind: "direct", photos: [cover], title: metadataTitle };
+    }
 
-ctdls.identifier = `fb_${permalink.id}`;
-ctdls.url = permalink.url;
-ctdls.title = media.title || title(document.title) || `Facebook ${permalink.kind} ${permalink.id}`;
-ctdls.cover = media.cover || media.photos?.[0];
-ctdls.downloadType = media.kind;
-if (media.kind === "direct") ctdls.contentUrl = media.photos[0];
-if (media.kind === "direct-gallery") ctdls.contentUrls = media.photos;
+    const photoScope = scope ?? (permalink.kind === "photo"
+      ? document.querySelector('[role="dialog"]') ?? document.querySelector('main, [role="main"]')
+      : null);
+    const photos = [...new Set([...(photoScope?.querySelectorAll('a[href] img') ?? [])]
+      .filter((img) => {
+        if (scope && !belongsTo(scope, img)) return false;
+        const item = linkedItem(img.closest("a")?.href);
+        return item?.kind === "photo" && (permalink.kind === "post" || item.id === permalink.id);
+      })
+      .map((img) => photoUrl(img.currentSrc || img.src))
+      .filter(Boolean))];
+    if (photos.length) {
+      return { kind: photos.length === 1 ? "direct" : "direct-gallery", photos, title: title(message, metadataTitle) };
+    }
+
+    return null;
+  }, { timeout: 5000, signal });
+  if (!media || signal.aborted) return null;
+
+  return {
+    identifier: `fb_${permalink.id}`,
+    url: permalink.url,
+    title: media.title || title(document.title) || `Facebook ${permalink.kind} ${permalink.id}`,
+    cover: media.cover || media.photos?.[0],
+    downloadType: media.kind,
+    ...(media.kind === "direct" && { contentUrl: media.photos[0] }),
+    ...(media.kind === "direct-gallery" && { contentUrls: media.photos }),
+  };
+}, { key: (_target, url) => parsePermalink(url)?.id ?? null });
