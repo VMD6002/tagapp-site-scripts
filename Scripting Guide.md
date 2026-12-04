@@ -2,6 +2,8 @@ A site script tells TagApp what the current page is: its title, cover, a stable 
 
 ## Site setup and verification
 
+See [Extractor Notes](Extractor%20Notes.md) for observed failure modes and site-specific checks.
+
 ### Add an extractor
 
 Run the scaffold from the target repository:
