@@ -1,0 +1,50 @@
+{
+  "name": "Facebook",
+  "hosts": [
+    "www.facebook.com",
+    "m.facebook.com"
+  ],
+  "matchPatterns": [
+    "/reel/*",
+    "/watch*",
+    "/video.php*",
+    "/video/video.php*",
+    "/photo*",
+    "/*/photos/*",
+    "/*/videos/*",
+    "/*/posts/*",
+    "/groups/*/permalink/*",
+    "/story.php*",
+    "/permalink.php*"
+  ],
+  "mainWorld": false,
+  "allFrames": false,
+  "download": {
+    "presets": [
+      {
+        "label": "1080p",
+        "value": "-S res:1080"
+      },
+      {
+        "label": "720p",
+        "value": "-S res:720"
+      },
+      {
+        "label": "480p",
+        "value": "-S res:480"
+      },
+      {
+        "label": "360p",
+        "value": "-S res:360"
+      },
+      {
+        "label": "Best",
+        "value": ""
+      }
+    ],
+    "defaultPreset": {
+      "label": "480p",
+      "value": "-S res:480"
+    }
+  }
+}
