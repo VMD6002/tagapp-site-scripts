@@ -127,7 +127,8 @@
   "YouTube": {
     "name": "YouTube",
     "hosts": [
-      "www.youtube.com"
+      "www.youtube.com",
+      "m.youtube.com"
     ],
     "script": "function videoId(url) {\n  const id = url.pathname === \"/watch\"\n    ? url.searchParams.get(\"v\")\n    : url.pathname.match(/^\\/shorts\\/([^/]+)\\/?$/)?.[1];\n  return /^[\\w-]{11}$/.test(id ?? \"\") ? id : null;\n}\n\nsh.watchSPA(async ({ url, signal }) => {\n  const id = videoId(url);\n  if (!id) return null;\n  sh.setDetails(null);\n\n  const video = await sh.waitFor(() => {\n    const player = document.querySelector(\n      url.pathname === \"/watch\" ? \"#movie_player\" : \"ytd-reel-video-renderer[is-active] .html5-video-player, ytm-reel-video-renderer[is-active] .html5-video-player, #shorts-player, #movie_player\",\n    );\n    const responses = [player?.getPlayerResponse?.(), window.ytInitialPlayerResponse];\n    const details = responses.map((response) => response?.videoDetails)\n      .find((candidate) => candidate?.videoId === id);\n    if (details?.title) return details;\n\n    const data = player?.getVideoData?.();\n    if (data?.video_id === id && data.title) return data;\n    return null;\n  }, { timeout: 10000, signal });\n\n  if (!video || signal.aborted) return null;\n  return {\n    identifier: `yt_${id}`,\n    title: video.title,\n    url: `https://www.youtube.com/watch?v=${id}`,\n    cover: video.thumbnail?.thumbnails?.at(-1)?.url || `https://i.ytimg.com/vi/${id}/hqdefault.jpg`,\n    downloadType: \"yt-dlp\",\n  };\n}, { key: (_target, url) => videoId(url) });\n",
     "mainWorld": true,

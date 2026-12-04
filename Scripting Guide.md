@@ -18,7 +18,7 @@ TagApp assigns each exact host to one site per profile before checking path patt
 
 ### Choose hosts and paths
 
-- Support the English site. Omit language-specific subdomains. Check mobile or alternate domains separately when they serve a distinct English site.
+- Support the English site. Omit language-specific subdomains. Check mobile or alternate domains separately when they serve a distinct English site. Test mobile hosts with both desktop and mobile user agents before dropping them. A redirect seen only on desktop can leave the mobile host active for Android and iPhone.
 - Probe both the bare and `www` host. The final URL shows which host actually serves the route.
 
   ```bash

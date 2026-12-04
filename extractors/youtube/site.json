@@ -1,7 +1,8 @@
 {
   "name": "YouTube",
   "hosts": [
-    "www.youtube.com"
+    "www.youtube.com",
+    "m.youtube.com"
   ],
   "mainWorld": true,
   "allFrames": false,
