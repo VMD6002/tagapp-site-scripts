@@ -28,11 +28,19 @@ const post = await sh.waitFor(() => {
 }, { timeout: 8000 });
 if (!post) return;
 
-const photos = [...new Set(post.photos.map((img) => {
-  const url = new URL(img.src);
-  url.searchParams.set("name", "orig");
+function photoUrl(src, size) {
+  if (!src?.startsWith("https://pbs.twimg.com/media/")) return src;
+  const url = new URL(src);
+  const format = url.searchParams.get("format");
+  if (/^\/media\/[\w-]+$/.test(url.pathname) && /^(?:jpe?g|png|gif|webp|avif)$/i.test(format ?? "")) {
+    url.pathname += `.${format.toLowerCase()}`;
+    url.searchParams.delete("format");
+  }
+  if (size) url.searchParams.set("name", size);
   return url.href;
-}))];
+}
+
+const photos = [...new Set(post.photos.map((img) => photoUrl(img.src, "orig")))];
 
 ctdls.identifier = `x_${id}`;
 ctdls.url = `https://x.com${post.pathname}`;
@@ -40,7 +48,9 @@ const text = Array.from(post.article.querySelectorAll('[data-testid="tweetText"]
   .find((element) => belongsToPost(element, post.article));
 ctdls.title = text?.textContent.trim()
   || (/^i(?:\/web)?$/.test(author) ? `X post ${id}` : `Post by @${author}`);
-ctdls.cover = post.video?.querySelector("video[poster]")?.poster || post.photos[0]?.src || sh.getOgImage();
+ctdls.cover = photoUrl(
+  post.video?.querySelector("video[poster]")?.poster || post.photos[0]?.src || sh.getOgImage(),
+);
 if (post.video) {
   ctdls.downloadType = "yt-dlp";
 } else if (photos.length === 1) {
