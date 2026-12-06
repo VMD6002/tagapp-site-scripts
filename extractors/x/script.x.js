@@ -42,7 +42,7 @@ function photoUrl(src, size) {
 
 const photos = [...new Set(post.photos.map((img) => photoUrl(img.src, "orig")))];
 
-ctdls.identifier = `x_${id}`;
+ctdls.identifier = `x_${sh.toBase36(id)}`;
 ctdls.url = `https://x.com${post.pathname}`;
 const text = Array.from(post.article.querySelectorAll('[data-testid="tweetText"]'))
   .find((element) => belongsToPost(element, post.article));
