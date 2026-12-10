@@ -9,3 +9,26 @@ To rebuild, run `bun tools/build-sites.ts` from this directory with the TagApp 7
 See the [Scripting Guide](Scripting%20Guide.md) for examples, setup checks, and the API reference.
 
 See [Supported sites](Supported.md) for coverage by site.
+
+### Deck connections
+
+To enable Deck for an extractor, follow AGENTS.md. Set `TAGAPP_DECK_URL` and `TAGAPP_DECK_LIBRARY_ID` before building a local bundle for an enabled extractor.
+
+### Local bundle recipes
+
+Save a recipe file at `tmp/bundles.json` in this repository and run `bun tools/build-sites.ts`. To use another file, run `bun tools/build-sites.ts --config /path/to/bundles.json`. Each named recipe writes `bundles/<name>.local.json`.
+
+```json
+{
+  "bundles": {
+    "reading": {
+      "include": ["reddit", "youtube"],
+      "exclude": ["reddit"]
+    }
+  }
+}
+```
+
+Use extractor directory names. Omit `include` to start with every extractor. `exclude` removes sites from that selection. To configure Deck for a selected extractor already wired to the helper, add `"deck": { "<extractor>": { "url": "https://deck.example", "libraryId": "reading" } }` to the recipe. To override registration hosts for a selected extractor, use `"hosts": { "<extractor>": ["reader.example:8080"] }`.
+
+Recipes and their local outputs are Git-ignored. Run `bun tools/build-sites.ts --default` to bypass the recipe and use the normal build path.

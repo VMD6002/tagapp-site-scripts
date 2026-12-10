@@ -1,3 +1,4 @@
 .deck-url.local
-/bundles/sfw-sites.local.json
+/bundles/*.local.json
 AGENTS.local.md
+/tmp/

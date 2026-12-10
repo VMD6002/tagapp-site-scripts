@@ -6,6 +6,23 @@ const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
 const hooks = ["beforeAdd", "afterAdd", "beforeUpdate", "afterUpdate", "beforeRemove", "afterRemove"] as const;
 export const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
+export function inlineSharedScripts(deckUrl: string, libraryId = "") {
+  return async (script: string) => {
+    const shared = [
+      ["/* __DECK_HELPER__ */", "deck-helper.js"],
+    ] as const;
+    for (const [marker, file] of shared) {
+      if (!script.includes(marker)) continue;
+      const source = await readFile(new URL(file, import.meta.url), "utf8");
+      script = script.replace(marker, () =>
+        source.replace('"__TAGAPP_DECK_URL__"', () => JSON.stringify(deckUrl.trim().replace(/\/+$/, "")))
+          .replace('"__TAGAPP_DECK_LIBRARY_ID__"', () => JSON.stringify(libraryId.trim())),
+      );
+    }
+    return script;
+  };
+}
+
 export function validateHost(host: string) {
   if (!host || new URL(`http://${host}/`).host !== host || host.includes("*")) {
     throw new Error(`Invalid exact host: ${host}`);

@@ -23,3 +23,7 @@ For medium and large documentation tasks, assign documentation writing and updat
 ## Required workflow for changes
 
 Build and validate changes, commit the affected files and tracked bundles, then push. Shared script changes require rebuilding and committing both bundles. For local deployment, follow `AGENTS.local.md` when present. Deploy and verify the affected profiles before closing out the work.
+
+## Deck integration
+
+When asked to connect an extractor to Deck, add `/* __DECK_HELPER__ */` before its script code and call `deckHelper.enrich(details, { scope, genres, signal, onPush })` after extraction succeeds. Use the existing watcher signal where available and forward live updates through `sh.setDetails`. Build with the intended Deck URL and library ID as described in README.md and verify the configured bundle contains the helper. Keep personal connection values in local build configuration.

@@ -1,20 +1,15 @@
+import { buildLocalBundles } from "./local-bundles";
 import { join } from "node:path";
-import { discoverExtractors, loadExtractor, makeBundle, writeBundle } from "./extractors";
+import { discoverExtractors, inlineSharedScripts, loadExtractor, makeBundle, writeBundle } from "./extractors";
 
 const directory = join(import.meta.dir, "../extractors");
 const output = join(import.meta.dir, "../bundles");
 const slugs = await discoverExtractors(directory);
-const sites = await Promise.all(slugs.map((slug) => loadExtractor(join(directory, slug))));
-const bundle = makeBundle(sites);
+if (await buildLocalBundles(directory, output, slugs)) process.exit(0);
+const loadSites = (deckUrl: string, libraryId = "") =>
+  Promise.all(slugs.map((slug) => loadExtractor(join(directory, slug), inlineSharedScripts(deckUrl, libraryId))));
 
-await writeBundle(output, "sfw-sites.json", bundle);
+await writeBundle(output, "sfw-sites.json", makeBundle(await loadSites("")));
 const deckConfig = Bun.file(new URL("../.deck-url.local", import.meta.url));
-const deckUrl = await deckConfig.exists() ? (await deckConfig.text()).trim() : "";
-const localBundle = deckUrl && bundle.Reddit ? {
-  ...bundle,
-  Reddit: {
-    ...bundle.Reddit,
-    script: bundle.Reddit.script.replace('/* __DECK_URL__ */ ""', () => JSON.stringify(deckUrl)),
-  },
-} : bundle;
-await writeBundle(output, "sfw-sites.local.json", localBundle);
+const deckUrl = process.env.TAGAPP_DECK_URL ?? (await deckConfig.exists() ? await deckConfig.text() : "");
+await writeBundle(output, "sfw-sites.local.json", makeBundle(await loadSites(deckUrl, process.env.TAGAPP_DECK_LIBRARY_ID)));
