@@ -14,6 +14,8 @@ See [Supported sites](Supported.md) for coverage by site.
 
 To enable Deck for an extractor, follow AGENTS.md. Set `TAGAPP_DECK_URL` and `TAGAPP_DECK_LIBRARY_ID` before building a local bundle for an enabled extractor.
 
+Pass `tagCandidates` to `deckHelper.enrich(details, { scope, genres, tagCandidates, signal, onPush })` to offer optional tags in Deck. Supply category-prefixed strings such as `Series:Example Collection`. The helper sends them on the item in both the resolve request and live WebSocket messages. Deck can match existing library tags or let the user map a candidate through **Genres**, then offer the resolved tags in **Suggested** for manual selection. Keep the site's ordinary genres in `genres` and send `tagCandidates: []` to clear candidates for the same item.
+
 ### Local bundle recipes
 
 Save a recipe file at `tmp/bundles.json` in this repository and run `bun tools/build-sites.ts`. To use another file, run `bun tools/build-sites.ts --config /path/to/bundles.json`. Each named recipe writes `bundles/<name>.local.json`.

@@ -95,9 +95,9 @@ const deckHelper = (() => {
     return stop;
   }
 
-  async function enrich(details, { scope, genres = [], signal, onPush }) {
+  async function enrich(details, { scope, genres = [], tagCandidates, signal, onPush }) {
     const { identifier: id, title, url, cover, defaultTags: baseTags } = details;
-    const context = { scope, item: { id, title, url, cover, baseTags }, genres, signal };
+    const context = { scope, item: { id, title, url, cover, baseTags, tagCandidates }, genres, signal };
     const apply = (result) => {
       if (Array.isArray(result?.defaultTags)) details.defaultTags = result.defaultTags;
       if (Array.isArray(result?.groups)) details.groups = result.groups;
