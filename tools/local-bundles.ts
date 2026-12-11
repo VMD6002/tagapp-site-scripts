@@ -17,7 +17,12 @@ function strings(value: unknown, label: string): string[] {
   return value;
 }
 
-export async function buildLocalBundles(directory: string, output: string, slugs: string[]) {
+export async function buildLocalBundles(
+  directory: string,
+  output: string,
+  slugs: string[],
+  prepareScript: (slug: string, script: string) => string | Promise<string> = (_slug, script) => script,
+) {
   const args = Bun.argv.slice(2);
   if (args.length === 1 && args[0] === "--default") return false;
   if (args.length && (args.length !== 2 || args[0] !== "--config" || !args[1])) {
@@ -58,11 +63,11 @@ export async function buildLocalBundles(directory: string, output: string, slugs
         libraryId = settings.libraryId;
       }
       const inline = inlineSharedScripts(url, libraryId);
-      const site = await loadExtractor(join(directory, slug), script => {
+      const site = await loadExtractor(join(directory, slug), async script => {
         if (url && !script.includes("/* __DECK_HELPER__ */")) {
           throw new Error("Deck settings require the __DECK_HELPER__ marker");
         }
-        return inline(script);
+        return inline(await prepareScript(slug, script));
       });
       if (Object.hasOwn(hosts, slug)) {
         const override = strings(hosts[slug], `${name}.hosts.${slug}`);
