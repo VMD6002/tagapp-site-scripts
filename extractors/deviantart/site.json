@@ -1,0 +1,8 @@
+{
+  "name": "DeviantArt",
+  "hosts": [
+    "www.deviantart.com"
+  ],
+  "mainWorld": false,
+  "allFrames": false
+}

@@ -1,6 +1,6 @@
 # TagApp Site Scripts
 
-Site scripts for TagApp 7.0. Includes Reddit, YouTube, X, Instagram, and Facebook.
+Site scripts for TagApp 7.0. Includes DeviantArt, Reddit, YouTube, X, Instagram, and Facebook.
 
 Enable **Allow User Scripts** for the TagApp extension, then open **Supported Sites → Import JSON** in TagApp and import [the site bundle](bundles/sfw-sites.json).
 
