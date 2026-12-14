@@ -5,6 +5,13 @@ function videoId(url) {
   return /^[\w-]{11}$/.test(id ?? "") ? id : null;
 }
 
+function cleanCoverUrl(raw, id) {
+  const parsed = raw ? URL.parse(raw, location.href) : null;
+  return parsed && /^https?:$/.test(parsed.protocol)
+    ? `${parsed.origin}${parsed.pathname}`
+    : `https://i.ytimg.com/vi/${id}/hqdefault.jpg`;
+}
+
 sh.watchSPA(async ({ url, signal }) => {
   const id = videoId(url);
   if (!id) return null;
@@ -25,11 +32,12 @@ sh.watchSPA(async ({ url, signal }) => {
   }, { timeout: 10000, signal });
 
   if (!video || signal.aborted) return null;
+  const rawCover = video.thumbnail?.thumbnails?.findLast((item) => item?.url)?.url;
   return {
     identifier: `youtube_${id}`,
     title: video.title,
     url: `https://www.youtube.com/watch?v=${id}`,
-    cover: video.thumbnail?.thumbnails?.at(-1)?.url || `https://i.ytimg.com/vi/${id}/hqdefault.jpg`,
+    cover: cleanCoverUrl(rawCover, id),
     downloadType: "yt-dlp",
   };
 }, { key: (_target, url) => videoId(url) });
