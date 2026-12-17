@@ -13,6 +13,7 @@ Each folder in `extractors/` has a `script.<label>.js` and `site.json`. Add a si
 
 - Support English hosts. Skip language-specific subdomains. Check both the bare and `www` host with a bounded redirect-following request, for example `curl -sSIL --max-time 5 -o /dev/null -w '%{http_code} %{url_effective}\n' https://<host>/`. Use the final host when one redirects, and keep both when both serve the English site independently. A blocked request or timeout leaves the redirect unverified.
 - Check whether clicking a result changes the URL without a reload. If it does, register on the entry pages as well as the detail route and check that closing the modal or navigating back clears the clip.
+- Interacting with the page UI to prime it for easier data extraction (for example, clicking a control to open a modal that exposes full-resolution media) is allowed as a last resort, and is still preferred over writing large amounts of complex workaround code when passive extraction is disproportionate.
 
 ## Maintain extractor notes
 

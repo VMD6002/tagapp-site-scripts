@@ -1,9 +1,13 @@
 const ITEM_SELECTOR = 'article:not(article article):not([role="dialog"] article)';
+const EMBEDDED_SELECTOR = '[role="link"], [data-slot="embedded-tweet-frame"], [data-testid="card.wrapper"]';
 const STATUS_PATH_RE = /^\/(i\/web|[^/]+)\/status\/(\d+)(?:\/(?:photo|video)\/\d+)?\/?$/;
 const BARE_STATUS_RE = /^\/(i\/web|[^/]+)\/status\/(\d+)\/?$/;
 const PHOTO_PATH_RE = /^\/(i\/web|[^/]+)\/status\/(\d+)\/photo\/(\d+)\/?$/;
 const MEDIA_PATH_RE = /^\/(i\/web|[^/]+)\/status\/(\d+)\/(?:photo|video)\/\d+\/?$/;
 const GIF_MP4_RE = /^https:\/\/video\.twimg\.com\/tweet_video\/[^?#]+\.mp4(?:[?#]|$)/i;
+const VIDEO_THUMB_RE = /^https:\/\/pbs\.twimg\.com\/(?:amplify_video_thumb|ext_tw_video_thumb|tweet_video_thumb)\//;
+const TITLE_MAX_WORDS = 10;
+const TITLE_MAX_CHARS = 65;
 const STATUS_WAIT_MS = 8000;
 const MEDIA_HYDRATE_MS = 5000;
 const RETRY_MS = 350;
@@ -12,9 +16,19 @@ function statusRoute(url) {
   return url.pathname.match(STATUS_PATH_RE);
 }
 
+function unwrapRepost(article) {
+  if (!article) return null;
+  const inner = Array.from(article.querySelectorAll("article")).find((child) => {
+    if (child.parentElement?.closest("article") !== article) return false;
+    const card = child.closest(EMBEDDED_SELECTOR);
+    return !card || !article.contains(card);
+  });
+  return inner || article;
+}
+
 function belongsToPost(element, article) {
   if (element.closest("article") !== article) return false;
-  const card = element.closest('[role="link"], [data-slot="embedded-tweet-frame"], [data-testid="card.wrapper"]');
+  const card = element.closest(EMBEDDED_SELECTOR);
   return !card || !article.contains(card);
 }
 
@@ -23,23 +37,21 @@ function inPostText(element, article) {
   return Boolean(text && article.contains(text));
 }
 
+function statusInfoFromPath(pathname, expectedId) {
+  const bare = pathname?.match(BARE_STATUS_RE);
+  if (!bare || (expectedId && bare[2] !== expectedId)) return null;
+  return { author: bare[1], id: bare[2], pathname: `/${bare[1]}/status/${bare[2]}` };
+}
+
 function postInfo(article, expectedId) {
   let bareFallback = null;
   let mediaFallback = null;
   for (const link of article.querySelectorAll('a[href*="/status/"]')) {
     if (!belongsToPost(link, article) || inPostText(link, article)) continue;
-    const bare = link.pathname.match(BARE_STATUS_RE);
+    const bare = statusInfoFromPath(link.pathname, expectedId);
     if (bare) {
-      if (expectedId) {
-        if (bare[2] === expectedId) {
-          return { author: bare[1], id: bare[2], pathname: `/${bare[1]}/status/${bare[2]}` };
-        }
-        continue;
-      }
-      if (link.getAttribute("aria-current") === "page") {
-        return { author: bare[1], id: bare[2], pathname: `/${bare[1]}/status/${bare[2]}` };
-      }
-      bareFallback ??= { author: bare[1], id: bare[2], pathname: `/${bare[1]}/status/${bare[2]}` };
+      if (expectedId || link.getAttribute("aria-current") === "page") return bare;
+      bareFallback ??= bare;
       continue;
     }
     const media = link.pathname.match(MEDIA_PATH_RE);
@@ -47,14 +59,40 @@ function postInfo(article, expectedId) {
       mediaFallback ??= { author: media[1], id: media[2], pathname: `/${media[1]}/status/${media[2]}` };
     }
   }
-  return bareFallback || mediaFallback;
+  if (bareFallback || mediaFallback) return bareFallback || mediaFallback;
+  const frame = article.closest('[data-slot="embedded-tweet-frame"]');
+  if (frame) {
+    const fromData = statusInfoFromPath(frame.getAttribute("data-href"), expectedId);
+    if (fromData) return fromData;
+    for (const link of frame.querySelectorAll('a[href*="/status/"]')) {
+      if (inPostText(link, article)) continue;
+      const bare = statusInfoFromPath(link.pathname, expectedId);
+      if (bare) return bare;
+    }
+  }
+  return null;
+}
+
+function quotedPost(article) {
+  const frame = Array.from(article.querySelectorAll('[data-slot="embedded-tweet-frame"]'))
+    .find((el) => el.closest("article") === article);
+  const quotedArticle = frame?.querySelector("article");
+  if (!quotedArticle) return null;
+  const info = postInfo(quotedArticle);
+  return info ? { article: quotedArticle, info } : null;
 }
 
 function findStatusArticle(id) {
+  let quotedFallback = null;
   for (const article of document.querySelectorAll(ITEM_SELECTOR)) {
-    if (postInfo(article, id)) return article;
+    const post = unwrapRepost(article);
+    if (postInfo(post, id)) return article;
+    if (!quotedFallback) {
+      const quoted = quotedPost(post);
+      if (quoted?.info.id === id) quotedFallback = quoted.article;
+    }
   }
-  return null;
+  return quotedFallback;
 }
 
 function photoUrl(src, size) {
@@ -69,33 +107,101 @@ function photoUrl(src, size) {
   return url.href;
 }
 
+function postText(article) {
+  const byLang = Array.from(article.querySelectorAll("[lang]"))
+    .find((el) => belongsToPost(el, article));
+  if (byLang) return byLang.textContent.trim();
+  const byDir = Array.from(article.querySelectorAll('[dir="auto"].whitespace-pre-wrap'))
+    .find((el) => belongsToPost(el, article) && !el.closest("a"));
+  return byDir?.textContent.trim() || "";
+}
+
+function splitComment(rawText) {
+  const text = rawText.replace(/\r\n?/g, "\n").trim();
+  if (!text) return { title: "", rest: "" };
+
+  const nl = text.indexOf("\n");
+  const firstLine = (nl === -1 ? text : text.slice(0, nl)).trimEnd();
+  const afterFirstLine = nl === -1 ? "" : text.slice(nl + 1).trim();
+
+  const words = Array.from(firstLine.matchAll(/\S+/g));
+  if (words.length <= TITLE_MAX_WORDS && Array.from(firstLine).length <= TITLE_MAX_CHARS) {
+    return { title: firstLine, rest: afterFirstLine };
+  }
+
+  let splitAt = 0;
+  for (let i = 0; i < words.length && i < TITLE_MAX_WORDS; i++) {
+    const end = words[i].index + words[i][0].length;
+    if (i > 0 && Array.from(firstLine.slice(0, end)).length > TITLE_MAX_CHARS) break;
+    splitAt = end;
+  }
+
+  if (!splitAt || Array.from(firstLine.slice(0, splitAt)).length > TITLE_MAX_CHARS) {
+    const chars = Array.from(firstLine);
+    const head = chars.slice(0, TITLE_MAX_CHARS).join("").trimEnd();
+    const tail = chars.slice(TITLE_MAX_CHARS).join("").trimStart();
+    const rest = [tail, afterFirstLine].filter(Boolean).join("\n\n");
+    return { title: `${head}...`, rest };
+  }
+
+  return {
+    title: `${firstLine.slice(0, splitAt).trimEnd()}...`,
+    rest: text.slice(splitAt).trim(),
+  };
+}
+
+function collectMedia(article, statusId, { allowBarePhotos = false } = {}) {
+  const photosByIndex = new Map();
+  for (const link of article.querySelectorAll('a[href*="/photo/"]')) {
+    if (!belongsToPost(link, article)) continue;
+    const match = link.pathname.match(PHOTO_PATH_RE);
+    if (!match || match[2] !== statusId) continue;
+    const index = Number(match[3]);
+    const img = link.querySelector('img[src^="https://pbs.twimg.com/media/"]');
+    if (!photosByIndex.has(index) || img) photosByIndex.set(index, img);
+  }
+  let photoEntries = [...photosByIndex.entries()]
+    .sort((a, b) => a[0] - b[0])
+    .map(([, img]) => img);
+
+  if (!photoEntries.length && allowBarePhotos) {
+    photoEntries = Array.from(article.querySelectorAll('img[src^="https://pbs.twimg.com/media/"]'))
+      .filter((img) => belongsToPost(img, article) && img.alt !== "Card image");
+  }
+
+  const videos = Array.from(article.querySelectorAll("video"))
+    .filter((video) => belongsToPost(video, article));
+  const videoThumb = Array.from(article.querySelectorAll('img[src^="https://pbs.twimg.com/"]'))
+    .find((img) =>
+      belongsToPost(img, article)
+      && !img.closest('a[href*="/photo/"]')
+      && (img.alt === "Video thumbnail" || VIDEO_THUMB_RE.test(img.src)),
+    );
+
+  const loadedImgs = photoEntries.filter(Boolean);
+  const photos = [...new Set(loadedImgs.map((img) => photoUrl(img.src, "orig")))];
+  const directGifs = videos
+    .map((v) => v.currentSrc || v.src || "")
+    .filter((src) => GIF_MP4_RE.test(src));
+  const hasMedia = Boolean(photoEntries.length || videos.length || videoThumb);
+  const unloaded = photoEntries.some((img) => !img)
+    || (videos.length > 0 && !videos.some((v) => v.poster) && !videoThumb);
+
+  return { videos, videoThumb, loadedImgs, photos, directGifs, hasMedia, unloaded };
+}
+
 const mediaSeenAt = new WeakMap();
 let waitingStatusId = null;
 let waitingStatusSince = 0;
 
 function extractArticle(article, info, trigger) {
-  const photosByIndex = new Map();
-  for (const link of article.querySelectorAll('a[href*="/photo/"]')) {
-    if (!belongsToPost(link, article)) continue;
-    const match = link.pathname.match(PHOTO_PATH_RE);
-    if (!match || match[2] !== info.id) continue;
-    const index = Number(match[3]);
-    const img = link.querySelector('img[src^="https://pbs.twimg.com/media/"]');
-    if (!photosByIndex.has(index) || img) photosByIndex.set(index, img);
-  }
-  const photoEntries = [...photosByIndex.entries()]
-    .sort((a, b) => a[0] - b[0])
-    .map(([, img]) => img);
+  const ownMedia = collectMedia(article, info.id);
+  const quoted = ownMedia.hasMedia ? null : quotedPost(article);
+  const quotedMedia = quoted ? collectMedia(quoted.article, quoted.info.id, { allowBarePhotos: true }) : null;
+  const usingQuoted = Boolean(!ownMedia.hasMedia && quotedMedia?.hasMedia);
+  const media = usingQuoted ? quotedMedia : ownMedia;
 
-  const videos = Array.from(article.querySelectorAll("video"))
-    .filter((video) => belongsToPost(video, article));
-  const videoThumb = Array.from(article.querySelectorAll('img[alt="Video thumbnail"][src^="https://pbs.twimg.com/"]'))
-    .find((img) => belongsToPost(img, article) && !img.closest('a[href*="/photo/"]'));
-
-  const noMediaYet = !photoEntries.length && !videos.length && !videoThumb;
-  const unloadedPhotos = photoEntries.some((img) => !img);
-  const unloadedVideo = videos.length > 0 && !videos.some((v) => v.poster) && !videoThumb;
-  if (noMediaYet || unloadedPhotos || unloadedVideo) {
+  if (!media.hasMedia || media.unloaded) {
     const firstSeen = mediaSeenAt.get(article) ?? Date.now();
     mediaSeenAt.set(article, firstSeen);
     if (Date.now() - firstSeen < MEDIA_HYDRATE_MS) {
@@ -104,11 +210,7 @@ function extractArticle(article, info, trigger) {
     }
   }
 
-  const loadedImgs = photoEntries.filter(Boolean);
-  const photos = [...new Set(loadedImgs.map((img) => photoUrl(img.src, "orig")))];
-  const directGifs = videos
-    .map((v) => v.currentSrc || v.src || "")
-    .filter((src) => GIF_MP4_RE.test(src));
+  const { videos, videoThumb, loadedImgs, photos, directGifs } = media;
   const hasStreamVideo = videos.length > directGifs.length || Boolean(videoThumb && !videos.length);
 
   if (!photos.length && !videos.length && !videoThumb) return null;
@@ -117,10 +219,22 @@ function extractArticle(article, info, trigger) {
     identifier: `x_${sh.toBase36(info.id)}`,
     url: `https://x.com${info.pathname}`,
   };
-  const text = Array.from(article.querySelectorAll("[lang]"))
-    .find((element) => belongsToPost(element, article));
-  details.title = text?.textContent.trim()
+
+  const ownText = postText(article);
+  const quotedText = usingQuoted ? postText(quoted.article) : "";
+  const { title, rest } = splitComment(ownText || quotedText);
+  details.title = title
     || (/^i(?:\/web)?$/.test(info.author) ? `X post ${info.id}` : `Post by @${info.author}`);
+
+  const extraParts = [];
+  if (rest) extraParts.push(rest);
+  if (usingQuoted) {
+    extraParts.push(`Quoted: https://x.com${quoted.info.pathname}`);
+    if (ownText && quotedText) extraParts.push(quotedText);
+  }
+  if (extraParts.length) {
+    details.extraData = `\n${extraParts.join("\n\n")}`;
+  }
 
   const poster = videos.find((v) => v.poster)?.poster || videoThumb?.src;
   if (hasStreamVideo) {
@@ -165,14 +279,16 @@ sh.watchSPA(({ url, target, trigger }) => {
       return null;
     }
     waitingStatusId = null;
-    const info = postInfo(target, id);
-    return info ? extractArticle(target, info, trigger) : null;
+    const post = unwrapRepost(target);
+    const info = postInfo(post, id);
+    return info ? extractArticle(post, info, trigger) : null;
   }
 
   waitingStatusId = null;
   if (!target) return null;
-  const info = postInfo(target);
-  return info ? extractArticle(target, info, trigger) : null;
+  const post = unwrapRepost(target);
+  const info = postInfo(post);
+  return info ? extractArticle(post, info, trigger) : null;
 }, {
   itemSelector: ITEM_SELECTOR,
   pick: ({ url, locked }) => {
@@ -186,6 +302,7 @@ sh.watchSPA(({ url, target, trigger }) => {
   key: (article, url) => {
     const status = statusRoute(url);
     if (status) return article ? status[2] : null;
-    return article ? postInfo(article)?.id ?? null : null;
+    const post = unwrapRepost(article);
+    return post ? postInfo(post)?.id ?? null : null;
   },
 });
