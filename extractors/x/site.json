@@ -36,8 +36,5 @@
       "label": "480p",
       "value": "-S res:480"
     }
-  },
-  "matchPatterns": [
-    "/*/status/*"
-  ]
+  }
 }
