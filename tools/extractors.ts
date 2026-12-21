@@ -6,7 +6,7 @@ const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
 const hooks = ["beforeAdd", "afterAdd", "beforeUpdate", "afterUpdate", "beforeRemove", "afterRemove"] as const;
 export const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
-export function inlineSharedScripts(deckUrl: string, libraryId = "") {
+export function inlineSharedScripts() {
   return async (script: string) => {
     const shared = [
       ["/* __DECK_HELPER__ */", "deck-helper.js"],
@@ -14,10 +14,7 @@ export function inlineSharedScripts(deckUrl: string, libraryId = "") {
     for (const [marker, file] of shared) {
       if (!script.includes(marker)) continue;
       const source = await readFile(new URL(file, import.meta.url), "utf8");
-      script = script.replace(marker, () =>
-        source.replace('"__TAGAPP_DECK_URL__"', () => JSON.stringify(deckUrl.trim().replace(/\/+$/, "")))
-          .replace('"__TAGAPP_DECK_LIBRARY_ID__"', () => JSON.stringify(libraryId.trim())),
-      );
+      script = script.replace(marker, () => source);
     }
     return script;
   };

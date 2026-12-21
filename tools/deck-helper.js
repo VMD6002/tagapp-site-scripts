@@ -1,6 +1,8 @@
 const deckHelper = (() => {
-  const baseUrl = "__TAGAPP_DECK_URL__";
-  const libraryId = "__TAGAPP_DECK_LIBRARY_ID__";
+  const rawBaseUrl = "$DECK";
+  const baseUrl = rawBaseUrl.startsWith("$") ? "" : rawBaseUrl.trim().replace(/\/+$/, "");
+  const rawLibraryId = "$DECK_LIB";
+  const libraryId = rawLibraryId.startsWith("$") ? "" : rawLibraryId.trim();
   let tabId;
 
   async function resolve({ scope, item, genres, signal }) {

@@ -27,4 +27,4 @@ Build and validate changes, commit the affected files and tracked bundles, then 
 
 ## Deck integration
 
-When asked to connect an extractor to Deck, add `/* __DECK_HELPER__ */` before its script code and call `deckHelper.enrich(details, { scope, genres, signal, onPush })` after extraction succeeds. Use the existing watcher signal where available and forward live updates through `sh.setDetails`. Build with the intended Deck URL and library ID as described in README.md and verify the configured bundle contains the helper. Keep personal connection values in local build configuration.
+When asked to connect an extractor to Deck, add `/* __DECK_HELPER__ */` before its script code and call `deckHelper.enrich(details, { scope, genres, signal, onPush })` after extraction succeeds. Use the existing watcher signal where available and forward live updates through `sh.setDetails`. The helper reads the `DECK` and `DECK_LIB` constants from TagApp settings—do not hardcode personal connection values in scripts or bundles.
