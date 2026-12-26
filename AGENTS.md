@@ -23,7 +23,7 @@ For medium and large documentation tasks, assign documentation writing and updat
 
 ## Required workflow for changes
 
-Build and validate changes, commit the affected files and tracked bundles, then push. Shared script changes require rebuilding and committing both bundles. For local deployment, follow `AGENTS.local.md` when present. Deploy and verify the affected profiles before closing out the work.
+Build and validate changes, commit the affected files with the rebuilt `bundles/sfw-sites.json`, then push. For local deployment, follow `AGENTS.local.md` when present. Deploy and verify the affected profiles before closing out the work.
 
 ## Deck integration
 
