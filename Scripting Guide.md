@@ -51,7 +51,7 @@ TagApp assigns each exact host to one site per profile before checking path patt
 ### Build, import, and check
 
 - Rebuild the affected bundles from the sources. The build fails if a script changed since the last commit and its version did not go up. Commit and push the tracked changes. Follow the machine-local deployment notes when available.
-- Import into the intended TagApp profile using **Supported Sites → Import JSON**, which merges by site name. Confirm the matching site registration and open a fresh tab to test injection. A registration alone does not establish that the script found an item.
+- Import into the intended TagApp profile using **Supported Sites → Import JSON**. TagApp matches by script id first, then by site name. Review the matches in the import dialog and choose which scripts to import. Confirm the matching site registration and open a fresh tab to test injection. A registration alone does not establish that the script found an item.
 - For browser checks, `TagAppSiteData` indicates site data was injected, `TagAppScriptError` reports runner errors, and `TagAppContentDetails` can be parsed to verify the expected identifier and download type. Its presence alone does not prove that an item was found. Keep browser profiles, local endpoints, credentials, and deployment helpers out of version control.
 
 ## 1. Quick start and recipes
@@ -70,7 +70,9 @@ TagApp assigns each exact host to one site per profile before checking path patt
 
 ### Editing a site in TagApp
 
-The Supported Sites page edits a site as a form with three tabs: **Site settings** (name, hosts, path patterns, the run-in-page and run-in-iframes switches, and the download presets in the private edition), **Script** and **Hooks**. The **Scripting guide** button opens this guide.
+The Supported Sites page edits a site as a form with four tabs. **Your settings** holds what you choose: default tags and groups for new items, the default quality, hook switches, your own hosts, and one input for each option the script declares. A field you changed has a **Reset to script default** button. The other tabs hold what the script brings: **Script details** (name, hosts, path patterns, the run-in-page and run-in-iframes switches, and the download presets), **Script** and **Hooks** (their code). **Save** saves every tab. A site without a host does nothing until you add one. The **Scripting guide** button opens this guide.
+
+**Site list > Import site list** adds or updates scripts from a file. It first lists what each script will do: new, an update with both versions, the same or an older version, or edited by you. New scripts and updates are ticked. Tick another one only if you want to replace the code you have. Your settings stay unless you also tick "Also restore my settings from this file", which appears when the file has some.
 
 Each of the six hooks has its own on/off switch, and a hook that is off, empty or blank is ignored. Hooks are described in [section 6](#6-site-hooks).
 
@@ -78,8 +80,8 @@ Each of the six hooks has its own on/off switch, and a hook that is off, empty o
 
 A site has two halves. The **script half** is what you write: code, hooks, hosts, path patterns, presets, and the three fields below. **Your settings** are what the user chose: extra hosts, the default preset, hook switches and option values. A newer script replaces the script half and keeps the settings.
 
-- `id`: lowercase words joined by dashes, such as `example-video`. It says which script this is, so keep it forever, even if the name changes.
-- `version`: `major.minor.patch`, such as `1.2.0`. Raise it with every change.
+- `id`: lowercase words joined by dashes, such as `example-video`. It says which script this is, so keep it forever, even if the name changes: an import finds your site by `id` first, then by name.
+- `version`: `major.minor.patch`, such as `1.2.0`. Raise it with every change; an import ticks a script you already have only when its version is newer.
 - `options`: values the user may change without editing code. Read them as `sh.options.<key>`, in the script and in every hook (library hooks too).
 
 ```json
@@ -297,7 +299,7 @@ These four are the only types the Vault downloads: any other value, or none, is 
 
 ### Presets
 
-The site's download presets (Site settings, private edition) are yt-dlp flags offered in the clip modal; the chosen one is sent as the item's `download.flags`.
+The site's download presets (Script details) are yt-dlp flags offered in the clip modal; the chosen one is sent as the item's `download.flags`.
 
 Use **None** for a preset with empty yt-dlp flags.
 
@@ -647,15 +649,15 @@ The same fields work in the object a `sh.watchSPA` handler returns.
 
 ### Script groups (`ctdls.groups`)
 
-Set `ctdls.groups` to a list of group **titles** to pre-fill the Groups field for a new item:
+Set `ctdls.groups` to a list of group **titles** to start a new item in those groups:
 
 ```js
 ctdls.groups = ["Some Channel", "Watch Later"];
 ```
 
-- Titles are matched to existing groups ignoring case and surrounding spaces. A title with no matching group is created when the item is saved (an empty group, and the item's cover becomes its cover). Nothing is created just by visiting a page, and the new groups show in the Groups field so the user can remove them before saving.
-- It applies automatically only to items that are not saved yet. An item already in the library keeps its own groups, so scripts never undo what the user chose; the Groups field's reset button can pull `ctdls.groups` onto an existing item (matching existing groups and staging any missing ones to create on save).
-- New groups can also be created directly in the Groups field (on new clips, edits, and "Add to group…"); nothing is created until you save.
+- Titles are matched to existing groups ignoring case and surrounding spaces. A title with no matching group is created when the item is saved (an empty group, and the item's cover becomes its cover). Nothing is created just by visiting a page, and the new groups appear under **Selected** so the user can remove them before saving.
+- It applies automatically only to items that are not saved yet. An item already in the library keeps its own groups, so scripts never undo what the user chose; instead `ctdls.groups`, `defaultTags`, `rawTags` and `tagCandidates` show up as suggestions there (a missing group is created on save if the user picks it).
+- To create a group by hand, type its name on the Side Panel’s **Groups** tab or in **Add to group…**. Save to create it.
 - Blank titles and duplicates are ignored. Use titles, not ids (ids are generated).
 - Works in local and remote mode. If creating a group fails (for example the server is down) the save stops and an error is shown.
 
@@ -727,7 +729,7 @@ The details have the `SiteContentDetails` shape ([section 7](#7-full-typescript-
 
 ## 6. Site hooks
 
-Each site has six optional hooks: `beforeAdd`, `afterAdd`, `beforeUpdate`, `afterUpdate`, `beforeRemove` and `afterRemove`. Each has its own on/off switch in the Hooks tab; a hook that is off, empty or only whitespace is ignored completely. The before hooks start from a template that ends in `return true;`: only returning exactly `true` lets the action go ahead.
+Each site has six optional hooks: `beforeAdd`, `afterAdd`, `beforeUpdate`, `afterUpdate`, `beforeRemove` and `afterRemove`. Each has its own on/off switch in **Your settings**, once it has code; a hook that is off, empty or only whitespace is ignored completely. The before hooks start from a template that ends in `return true;`: only returning exactly `true` lets the action go ahead.
 
 Hooks run only while **Settings > Site scripts > Run site hooks** is on. Off: no hook runs and nothing is blocked.
 

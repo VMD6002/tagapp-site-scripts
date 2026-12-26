@@ -9,6 +9,8 @@
 
 Each folder in `extractors/` has a `script.<label>.js` and `site.json`. Add a site with `bun tools/new-site.ts <slug> --name "Site Name" --host www.example.com`, then complete the generated files and update `Supported.md`. See `Scripting Guide.md` for authoring and verification.
 
+Keep `uniqueTags` and `hashtags` in each script that uses them so every script runs on its own.
+
 ## Before you change a site script
 
 1. Could someone want another value here? Make it a site setting or an option.
