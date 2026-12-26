@@ -1,4 +1,6 @@
 {
+  "id": "x",
+  "version": "1.0.0",
   "name": "X",
   "hosts": [
     "x.com",
@@ -36,5 +38,22 @@
       "label": "480p",
       "value": "-S res:480"
     }
-  }
+  },
+  "options": [
+    {
+      "type": "number",
+      "key": "titleWordLimit",
+      "label": "Most words in a title",
+      "description": "The rest of the post goes into the extra data.",
+      "default": 10,
+      "min": 1
+    },
+    {
+      "type": "number",
+      "key": "titleCharacterLimit",
+      "label": "Most characters in a title",
+      "default": 65,
+      "min": 1
+    }
+  ]
 }

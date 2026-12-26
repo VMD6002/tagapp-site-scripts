@@ -1,4 +1,6 @@
 {
+  "id": "instagram",
+  "version": "1.0.0",
   "name": "Instagram",
   "hosts": [
     "www.instagram.com"

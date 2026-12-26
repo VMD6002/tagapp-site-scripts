@@ -1,4 +1,6 @@
 {
+  "id": "deviantart",
+  "version": "1.0.0",
   "name": "DeviantArt",
   "hosts": [
     "www.deviantart.com"

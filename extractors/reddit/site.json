@@ -1,4 +1,6 @@
 {
+  "id": "reddit",
+  "version": "1.0.0",
   "name": "Reddit",
   "hosts": [
     "www.reddit.com",

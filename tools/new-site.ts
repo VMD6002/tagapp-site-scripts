@@ -15,8 +15,8 @@ export async function newSite(root: string, args: string[]) {
   const [slug] = positionals;
   const name = values.name?.trim();
   const hosts = values.host ?? [];
-  if (positionals.length !== 1 || !slugPattern.test(slug ?? "") || !name || name === "__proto__" || !hosts.length) {
-    throw new Error('Usage: bun tools/new-site.ts <slug> --name "Site Name" --host www.example.com');
+  if (positionals.length !== 1 || !slugPattern.test(slug ?? "") || !name || name === "__proto__") {
+    throw new Error('Usage: bun tools/new-site.ts <slug> --name "Site Name" [--host www.example.com]');
   }
   for (const host of hosts) validateHost(host);
   if (new Set(hosts).size !== hosts.length) throw new Error("Each host must be listed once");
@@ -26,7 +26,7 @@ export async function newSite(root: string, args: string[]) {
   await mkdir(directory);
   try {
     await writeFile(join(directory, "site.json"), JSON.stringify({
-      name, hosts, mainWorld: false, allFrames: false,
+      id: slug, version: "1.0.0", name, hosts, mainWorld: false, allFrames: false,
     }, null, 2) + "\n", { flag: "wx" });
     await writeFile(join(directory, `script.${slug}.js`),
       `// Replace this starter with an item check and populate ctdls.\n// ctdls.identifier = \`${prefix}_\${id}\`;\nreturn;\n`,

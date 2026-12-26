@@ -1,24 +1,11 @@
 import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { basename, join } from "node:path";
+import { siteScriptHash } from "../../TagApp7.0/packages/utils/src/site";
 import { SiteDataSchema, type SiteData } from "../../TagApp7.0/packages/utils/src/types";
 
 const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
 const hooks = ["beforeAdd", "afterAdd", "beforeUpdate", "afterUpdate", "beforeRemove", "afterRemove"] as const;
 export const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-
-export function inlineSharedScripts() {
-  return async (script: string) => {
-    const shared = [
-      ["/* __DECK_HELPER__ */", "deck-helper.js"],
-    ] as const;
-    for (const [marker, file] of shared) {
-      if (!script.includes(marker)) continue;
-      const source = await readFile(new URL(file, import.meta.url), "utf8");
-      script = script.replace(marker, () => source);
-    }
-    return script;
-  };
-}
 
 export function validateHost(host: string) {
   if (!host || new URL(`http://${host}/`).host !== host || host.includes("*")) {
@@ -50,6 +37,11 @@ export async function loadExtractor(
     if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) {
       throw new Error("site.json must contain an object");
     }
+    if (metadata.id !== basename(directory)) throw new Error("id must be the folder name");
+    if (!metadata.version) throw new Error("Missing version");
+    for (const field of ["user", "installed"]) {
+      if (field in metadata) throw new Error(`${field} belongs to TagApp, not to site.json`);
+    }
     const files = await readdir(directory);
     const scripts = files.filter((file) => /^script\.[\w.-]+\.js$/.test(file));
     if (scripts.length !== 1) throw new Error("Expected exactly one script.<label>.js");
@@ -71,8 +63,7 @@ export async function loadExtractor(
       }
     }
 
-    const site = SiteDataSchema.parse({ ...metadata, script, scriptUrl: undefined });
-    delete site.scriptUrl;
+    const site = SiteDataSchema.parse({ ...metadata, script });
     if (!site.name.trim() || site.name === "__proto__") throw new Error("Invalid site name");
     if (site.matchPatterns && (!site.matchPatterns.length ||
       site.matchPatterns.some((path) => !path.startsWith("/") || /\s/.test(path)))) {
@@ -91,9 +82,12 @@ export async function loadExtractor(
 
 export function makeBundle(sites: SiteData[]) {
   if (!sites.length) throw new Error("No sites to bundle");
+  const ids = new Set<string>();
   const names = new Set<string>();
   const hosts = new Map<string, string>();
   for (const site of sites) {
+    if (site.id && ids.has(site.id)) throw new Error(`Duplicate site id: ${site.id}`);
+    if (site.id) ids.add(site.id);
     if (names.has(site.name)) throw new Error(`Duplicate site name: ${site.name}`);
     names.add(site.name);
     for (const host of site.hosts) {
@@ -106,8 +100,33 @@ export function makeBundle(sites: SiteData[]) {
   return Object.fromEntries(sites.map((site) => [site.name, site]));
 }
 
+function git(directory: string, ...args: string[]) {
+  const { success, stdout, stderr } = Bun.spawnSync(["git", ...args], { cwd: directory });
+  if (!success) throw new Error(`git ${args[0]} failed in ${directory}: ${stderr.toString().trim()}`);
+  return stdout.toString();
+}
+
+function committedSites(directory: string, filename: string): SiteData[] {
+  if (!git(directory, "ls-tree", "HEAD", "--", filename)) return [];
+  return Object.values(JSON.parse(git(directory, "show", `HEAD:./${filename}`)));
+}
+
+/** Throws when a script differs from the committed bundle and its version is not higher. */
+function checkVersions(directory: string, filename: string, sites: SiteData[]) {
+  const committed = new Map(committedSites(directory, filename).map((site) => [site.id, site]));
+  const contentHash = (site: SiteData) => siteScriptHash({ ...site, version: undefined });
+  const errors = sites.flatMap((site) => {
+    const old = committed.get(site.id);
+    if (!old?.version || !site.version || contentHash(old) === contentHash(site)) return [];
+    if (Bun.semver.order(site.version, old.version) > 0) return [];
+    return `${site.id} changed: the committed version is ${old.version}, the new one is ${site.version}. Raise it in site.json.`;
+  });
+  if (errors.length) throw new Error(errors.join("\n"));
+}
+
 export async function writeBundle(directory: string, filename: string, sites: Record<string, SiteData>) {
   await mkdir(directory, { recursive: true });
+  checkVersions(directory, filename, Object.values(sites));
   const output = join(directory, filename);
   const temporary = `${output}.${crypto.randomUUID()}.tmp`;
   try {

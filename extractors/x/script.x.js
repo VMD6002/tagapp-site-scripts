@@ -6,8 +6,7 @@ const PHOTO_PATH_RE = /^\/(i\/web|[^/]+)\/status\/(\d+)\/photo\/(\d+)\/?$/;
 const MEDIA_PATH_RE = /^\/(i\/web|[^/]+)\/status\/(\d+)\/(?:photo|video)\/\d+\/?$/;
 const GIF_MP4_RE = /^https:\/\/video\.twimg\.com\/tweet_video\/[^?#]+\.mp4(?:[?#]|$)/i;
 const VIDEO_THUMB_RE = /^https:\/\/pbs\.twimg\.com\/(?:amplify_video_thumb|ext_tw_video_thumb|tweet_video_thumb)\//;
-const TITLE_MAX_WORDS = 10;
-const TITLE_MAX_CHARS = 65;
+const { titleWordLimit, titleCharacterLimit } = sh.options;
 const STATUS_WAIT_MS = 8000;
 const MEDIA_HYDRATE_MS = 5000;
 const RETRY_MS = 350;
@@ -125,21 +124,21 @@ function splitComment(rawText) {
   const afterFirstLine = nl === -1 ? "" : text.slice(nl + 1).trim();
 
   const words = Array.from(firstLine.matchAll(/\S+/g));
-  if (words.length <= TITLE_MAX_WORDS && Array.from(firstLine).length <= TITLE_MAX_CHARS) {
+  if (words.length <= titleWordLimit && Array.from(firstLine).length <= titleCharacterLimit) {
     return { title: firstLine, rest: afterFirstLine };
   }
 
   let splitAt = 0;
-  for (let i = 0; i < words.length && i < TITLE_MAX_WORDS; i++) {
+  for (let i = 0; i < words.length && i < titleWordLimit; i++) {
     const end = words[i].index + words[i][0].length;
-    if (i > 0 && Array.from(firstLine.slice(0, end)).length > TITLE_MAX_CHARS) break;
+    if (i > 0 && Array.from(firstLine.slice(0, end)).length > titleCharacterLimit) break;
     splitAt = end;
   }
 
-  if (!splitAt || Array.from(firstLine.slice(0, splitAt)).length > TITLE_MAX_CHARS) {
+  if (!splitAt || Array.from(firstLine.slice(0, splitAt)).length > titleCharacterLimit) {
     const chars = Array.from(firstLine);
-    const head = chars.slice(0, TITLE_MAX_CHARS).join("").trimEnd();
-    const tail = chars.slice(TITLE_MAX_CHARS).join("").trimStart();
+    const head = chars.slice(0, titleCharacterLimit).join("").trimEnd();
+    const tail = chars.slice(titleCharacterLimit).join("").trimStart();
     const rest = [tail, afterFirstLine].filter(Boolean).join("\n\n");
     return { title: `${head}...`, rest };
   }

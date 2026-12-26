@@ -12,7 +12,7 @@ Run the scaffold from the target repository:
 bun tools/new-site.ts example --name "Example" --host www.example.com
 ```
 
-Repeat `--host` for additional exact hosts. The command creates `extractors/example/site.json` and `extractors/example/script.example.js`. An extractor must contain exactly one `script.<label>.js` and one `site.json`. The label helps you find the file in an editor. The build discovers the folder automatically and uses `site.json` for the site name, hosts, paths, and presets.
+Repeat `--host` for additional exact hosts, or leave it out for a site whose address only the user knows. The command creates `extractors/example/site.json` and `extractors/example/script.example.js`. An extractor must contain exactly one `script.<label>.js` and one `site.json`. The label helps you find the file in an editor. The build discovers the folder automatically and uses `site.json` for the id, version, name, hosts, paths, presets, and options. The id must be the folder name.
 
 Replace the starter with the script body and add one of the hook files from the [hooks reference](#6-site-hooks) beside it if needed. Set the corresponding enabled field in `site.json` to enable a hook. Update [Supported.md](Supported.md) with the coverage you verified, then run `bun tools/build-sites.ts`. Import the updated JSON from `bundles/`.
 
@@ -50,7 +50,7 @@ TagApp assigns each exact host to one site per profile before checking path patt
 
 ### Build, import, and check
 
-- Rebuild the affected bundles from the sources. Embed the script body and omit `scriptUrl` from compiled bundles so an import works without local source files. Commit and push the tracked changes. Follow the machine-local deployment notes when available.
+- Rebuild the affected bundles from the sources. The build fails if a script changed since the last commit and its version did not go up. Commit and push the tracked changes. Follow the machine-local deployment notes when available.
 - Import into the intended TagApp profile using **Supported Sites → Import JSON**, which merges by site name. Confirm the matching site registration and open a fresh tab to test injection. A registration alone does not establish that the script found an item.
 - For browser checks, `TagAppSiteData` indicates site data was injected, `TagAppScriptError` reports runner errors, and `TagAppContentDetails` can be parsed to verify the expected identifier and download type. Its presence alone does not prove that an item was found. Keep browser profiles, local endpoints, credentials, and deployment helpers out of version control.
 
@@ -64,13 +64,49 @@ TagApp assigns each exact host to one site per profile before checking path patt
 - **Single-page apps:** call `sh.watchSPA(...)`. It runs your handler for the current page and again on every navigation, feed scroll and closed dialog, and shows whatever the handler returns. Your script returns right after calling it: never write `await new Promise(() => {})` or a `setInterval`.
 - `ctdls.identifier` must be unique per item and must never change for the same item. A new site starts from a template whose first line builds it from the lowercased host name plus `sh.getUniqueIdFromString(location.href)`. `location.href` includes the query string, so tracking parameters change the id; use `location.origin + location.pathname` instead when the site adds them.
 - If your script throws, the overlay shows `Site script "<name>" failed: <error>`. A syntax error stops the script from loading at all; check the page's console.
-- After editing a site or switching profile, reload open tabs: they keep what was registered when they loaded. A host includes the port (`localhost:3000`).
+- **`$Key` constants.** With **Shorten URLs when saving** (`replaceWithKeyOnUpdate`, on by default), TagApp expands constants in the script body when it registers the script. This applies to both the default user-script world and **Run in the page's JavaScript**. Local mode uses the site owner's profile settings, including with Cross User Scripts. Remote mode uses that profile's TagApp server and falls back to its local settings if the server is unavailable. The DOM's `TagAppSiteData` carries the script as stored. Option values (`sh.options`) are not expanded.
+- **Writing placeholders.** Use a defined name such as `const base = "$DECK";`. Names match letters, numbers and underscores and are case-sensitive. TagApp leaves unknown names, JavaScript template expressions and calls such as `$("a")` intact unless they contain a defined `$Key`. Values are inserted verbatim in a single pass before JavaScript parsing. Provide any escaping the surrounding JavaScript needs for quotes, backslashes or line breaks.
+- After editing a site, changing constants or switching profile, reload open tabs: they keep what was registered when they loaded. A host includes the port (`localhost:3000`).
 
 ### Editing a site in TagApp
 
-The Supported Sites page edits a site as a form with three tabs: **Site settings** (name, hosts, path patterns, the run-in-page and run-in-iframes switches, the tracked file or URL, and the download presets in the private edition), **Script** and **Hooks**. The **Scripting guide** button opens this guide.
+The Supported Sites page edits a site as a form with three tabs: **Site settings** (name, hosts, path patterns, the run-in-page and run-in-iframes switches, and the download presets in the private edition), **Script** and **Hooks**. The **Scripting guide** button opens this guide.
 
 Each of the six hooks has its own on/off switch, and a hook that is off, empty or blank is ignored. Hooks are described in [section 6](#6-site-hooks).
+
+### Id, version and options
+
+A site has two halves. The **script half** is what you write: code, hooks, hosts, path patterns, presets, and the three fields below. **Your settings** are what the user chose: extra hosts, the default preset, hook switches and option values. A newer script replaces the script half and keeps the settings.
+
+- `id`: lowercase words joined by dashes, such as `example-video`. It says which script this is, so keep it forever, even if the name changes.
+- `version`: `major.minor.patch`, such as `1.2.0`. Raise it with every change.
+- `options`: values the user may change without editing code. Read them as `sh.options.<key>`, in the script and in every hook (library hooks too).
+
+```json
+{
+  "id": "example-video",
+  "version": "1.0.0",
+  "options": [
+    { "type": "number", "key": "titleLimit", "label": "Longest title", "default": 65, "min": 10, "max": 200 },
+    { "type": "switch", "key": "closeTab", "label": "Close the tab after saving", "default": false }
+  ]
+}
+```
+
+```js
+ctdls.title = document.title.slice(0, sh.options.titleLimit);
+```
+
+```js
+// afterAdd
+if (data.context === "page" && sh.options.closeTab) window.close();
+```
+
+The types are `switch`, `text`, `number` (optional `min` and `max`) and `choice` (`choices` is a list of `{ label, value }`, and `default` is one of the values). Each `key` is a JavaScript name used once in the script. `sh.options` always has every declared option: the user's value while it still fits, else the default. It is read-only.
+
+**Never put a secret in an option.** With [Run in the page's JavaScript](#run-in-the-pages-javascript-main-world-optional-per-site) the page can read every option value.
+
+Renaming or removing an option loses what the user chose for it, and changing how `ctdls.identifier` is built makes saved items look new. Avoid both.
 
 ### Recipe 1: a single page
 
@@ -240,8 +276,11 @@ For a page with a single embed and no navigation, a plain script is simpler: fil
 | `contentUrl` | `string \| undefined` | The file or stream to download, for `direct` and `direct-stream`. |
 | `contentUrls` | `string[] \| undefined` | Slide URLs of a gallery (`direct-gallery`), in order: [section 4](#4-galleries-and-script-groups). |
 | `groups` | `string[] \| undefined` | Group titles to pre-fill for a new item: [section 4](#4-galleries-and-script-groups). |
+| `scope` | `string \| undefined` | Scope for smart-tagging rules and mappings (e.g. `"Suwayomi/AllPornComic"`). Defaults to `site`. |
+| `rawTags` | `string[] \| undefined` | Un-namespaced source tags or genres used for scope mappings and first-save raw-tag learning. |
+| `tagCandidates` | `string[] \| undefined` | Formatted `Parent:Value` candidate tags checked against explicit mappings and per-parent candidate trust. |
 
-`sh.setDetails` (and so `sh.watchSPA`) trims and deduplicates `defaultTags` and `groups`, turns an empty `contentUrls` or `groups` into "absent", converts the string fields to strings and drops unknown keys.
+`sh.setDetails` (and so `sh.watchSPA`) trims and deduplicates `defaultTags`, `groups`, `rawTags`, and `tagCandidates`, turns empty lists into "absent", trims `scope`, converts the string fields to strings and drops unknown keys.
 
 ### Download types
 
@@ -254,11 +293,13 @@ For a page with a single embed and no navigation, a plain script is simpler: fil
 | `"direct-stream"` | Runs yt-dlp on `ctdls.contentUrl` (for HLS or DASH streams) with the selected preset. |
 | `"yt-dlp"` | Runs yt-dlp on the item's `url`. |
 
-These four are the only types the Vault downloads: any other value, or none, is rejected by the Vault, and the clip modal offers no download button for it. With the Vault link and a results address set, the clip modal has an extra footer button that saves the item and then queues it in the Vault, for the four supported types only. What the Vault does with them, the audio and cookie tags and the queue: the Downloads section of the Vault's Reference page.
+These four are the only types the Vault downloads: any other value, or none, is rejected by the Vault, and the clip modal offers no download button for it. With a Vault address set (local mode) or the TagApp server paired with a Vault (remote mode), the clip modal has an extra footer button that saves the item and then queues it in the Vault, for the four supported types only. What the Vault does with them, the audio and cookie tags and the queue: the Downloads section of the Vault's Reference page.
 
 ### Presets
 
 The site's download presets (Site settings, private edition) are yt-dlp flags offered in the clip modal; the chosen one is sent as the item's `download.flags`.
+
+Use **None** for a preset with empty yt-dlp flags.
 
 - Presets are resolved from the site named in `ctdls.site`, falling back to the host page's site when that site is not in the current profile (hooks still come from the host page's site).
 - When an existing item's stored preset is no longer among the resolved site's presets (for a preset-enabled `downloadType`), the overlay replaces it with the site's default preset.
@@ -270,10 +311,11 @@ The site's download presets (Site settings, private edition) are yt-dlp flags of
 
 - **Worlds**: `both` is the user script world and the page's own world (Run in the page's JavaScript). Every helper currently exists in `both`.
 - **Frames**: `top` does something only in the top page (in an iframe it warns and does nothing, or returns an inert result); `sub` is meant for an iframe of an `allFrames` site; `any` works everywhere.
-- **Page hooks**: `yes` if a page hook's `sh` has it ([section 6](#6-site-hooks)). Library and server hooks have no `sh`.
+- **Page hooks**: `yes` if a page hook's `sh` has it ([section 6](#6-site-hooks)). In library hooks `sh` holds only `sh.options`.
 
 | Helper | Worlds | Frames | Page hooks |
 | --- | --- | --- | --- |
+| `sh.options` (a value, [Id, version and options](#id-version-and-options)) | both | any | yes |
 | `sh.sleep` | both | any | yes |
 | `sh.toBase36` | both | any | yes |
 | `sh.getMicroData` | both | any | yes |
@@ -612,7 +654,8 @@ ctdls.groups = ["Some Channel", "Watch Later"];
 ```
 
 - Titles are matched to existing groups ignoring case and surrounding spaces. A title with no matching group is created when the item is saved (an empty group, and the item's cover becomes its cover). Nothing is created just by visiting a page, and the new groups show in the Groups field so the user can remove them before saving.
-- It applies only to items that are not saved yet. An item already in the library keeps its own groups, so scripts never undo what the user chose.
+- It applies automatically only to items that are not saved yet. An item already in the library keeps its own groups, so scripts never undo what the user chose; the Groups field's reset button can pull `ctdls.groups` onto an existing item (matching existing groups and staging any missing ones to create on save).
+- New groups can also be created directly in the Groups field (on new clips, edits, and "Add to group…"); nothing is created until you save.
 - Blank titles and duplicates are ignored. Use titles, not ids (ids are generated).
 - Works in local and remote mode. If creating a group fails (for example the server is down) the save stops and an error is shown.
 
@@ -629,7 +672,7 @@ TagApp registers each site's script with Chrome's user scripts API. It runs on t
 By default the script cannot see the page's own variables. Switch on **Run in the page's JavaScript** in the site's settings and it runs in the page's own world instead, so `window.__INITIAL_STATE__` and the like are readable.
 
 - `ctdls` and `sh` work the same, including `sh.watchSPA`, `sh.setDetails` and `sh.iframe.*`. The legacy `sh.clickUpdateOrRefresh()`, `sh.SPAContentRefresh()` and `sh.clickRemove()` do not return anything, as before.
-- The price: the page can see your script and what it reads, can tamper with it, and its Content Security Policy (and Trusted Types) apply to what the script does, so `sh.decodeHtmlEntities` may fail on such pages.
+- The price: the page can see your script, its option values and what it reads, can tamper with it, and its Content Security Policy (and Trusted Types) apply to what the script does, so `sh.decodeHtmlEntities` may fail on such pages.
 - Details still reach the overlay through the extension, which stays in its own world. Hooks are not affected and still run in the separate world.
 - Use it only for sites that need it.
 
@@ -642,19 +685,7 @@ By default the script runs only in the tab's top page. Switch on **Run in iframe
 - Opening the iframe's URL as its own tab works as before, overlay included.
 - A frame of the same site inside a top page of the same site runs the script in both, each with its own `ctdls`.
 - `about:blank`, `srcdoc` and `blob:` frames are never matched: only frames whose own URL is on the site's hosts.
-- Works with **Run in the page's JavaScript** and **Track external edits**.
-
-### Tracked scripts (optional, per site)
-
-Instead of pasting the script into TagApp you can keep it in a file and let TagApp fetch it. In the site's settings, fill **Track external edits** with an absolute path (`/home/me/site.js`), a `file:///` URL or an `http(s)://` URL (a local dev server works). The file holds exactly what you would paste in the Script tab (the body that uses `ctdls` and `sh`); a `// ==UserScript==` header is just comments. TagApp fetches the latest copy **every time a matching page loads**, so edit the file, save, and reload the tab. Nothing watches the file or reloads tabs for you. The site's hosts, path patterns, **Run in the page's JavaScript** and **Run in iframes too** switches still apply. Hooks stay in TagApp.
-
-- **The Script tab is then the fallback script.** The track URL has priority and TagApp never writes the Script tab. It runs only when the track URL can't be fetched, and the page then shows an amber **warning** saying it has fallen back to the fallback script (with the URL and the error).
-- **No fallback script and the fetch fails:** nothing runs and the page shows an **error** with the URL and the error.
-- **Set script from track URL** (under the Track field, and in the Script tab when it is empty) fetches the URL once and puts the text into the Script tab. Save the form to keep it; it is an ordinary copy and is not tracked.
-- A path or `file://` URL needs Chrome's file switch: `chrome://extensions`, **Details** on TagApp, **Allow access to file URLs**.
-- A failed fetch (server down, file moved, switch off, no answer in 5 seconds) is logged to the page's console too, and your edits are not applied until you fix the source and reload.
-- A syntax error in the fetched script shows only in TagApp's service worker console (`chrome://extensions`, TagApp, **service worker**).
-- The script is injected after the page has finished loading, a little later than a pasted script.
+- Works with **Run in the page's JavaScript**.
 
 ### External userscripts and the DOM bridge
 
@@ -667,7 +698,7 @@ A userscript manager (Tampermonkey and the like) can do the site script's job. G
 const details = {
   site: "Example",                       // the site's name in TagApp
   title: document.title,
-  identifier: `example_${location.pathname.split("/").pop()}`,
+  identifier: `example.com_${location.pathname.split("/").pop()}`,
   url: location.href,
   defaultTags: ["Site:Example"],
   cover: document.querySelector("meta[property='og:image']")?.content,
@@ -688,7 +719,7 @@ The details have the `SiteContentDetails` shape ([section 7](#7-full-typescript-
 
 | Element | Direction | Purpose |
 | --- | --- | --- |
-| `<script id="TagAppSiteData">` | overlay to page | The site's `SiteData` JSON. |
+| `<script id="TagAppSiteData">` | overlay to page | The site's `SiteData` JSON, with your settings applied. |
 | `<script id="TagAppContentDetails">` | page to overlay | The `SiteContentDetails` JSON. Write it, then click `#loadAndRefresh`. |
 | `#loadAndRefresh` (hidden input in the open shadow root of `<tag-app-overlay>`) | page to overlay | The overlay loads the details. |
 | `#remove` (same shadow root) | page to overlay | Hides the overlay. |
@@ -714,17 +745,33 @@ Hooks run only while **Settings > Site scripts > Run site hooks** is on. Off: no
 
 Nothing else fires a hook (tag rename and merge, group join, leave, merge, ungroup, restore, repair). In the library an item's site is its `scraper`, looked up in the current profile's sites; an item whose site has no such hook runs none. The after hook of a save follows what really happened: if another tab saved the item in between, a save the overlay thought was new runs `afterUpdate`, and the other way round.
 
-### Where hooks run (page, sandbox, server)
+### Where hooks run (page and library)
 
 - **On the page** a hook runs in the tab, in the same world as a user-world site script (the page's DOM and cookies, not its JavaScript, exempt from its Content Security Policy), even for a site that runs its script in the page's JavaScript. It needs "Allow User Scripts" ([section 5](#5-execution-modes)); without it a before hook blocks with that message and an after hook shows it as a warning. Hooks fired from the overlay always run on the page.
-- **In the library** a hook runs in a hidden sandbox page of the extension: no DOM of a site, no `sh`, no extension APIs; `fetch` (the page has no origin, so only CORS-open URLs answer), `console` and timers work.
-- **On the server:** in remote mode with **Run library hooks on the server** on, library hooks run on the server instead (`fetch`, `console`, `setTimeout` only). The server runs them without a sandbox: use it on a trusted network only.
+- **In the library** a hook runs in a confined JavaScript interpreter (`psychoscript`) inside the extension page, also in remote mode.
 
-Page hooks get a small `sh` with the helpers that need no item: `sleep`, `toBase36`, `getUniqueIdFromString`, `getQueryParam`, `getQueryParams`, `getMicroData`, `getOgImage`, `decodeHtmlEntities`, `log`, `waitFor` and `clickRemove`. The overlay helpers (`setDetails`, `watchSPA`, `iframe.*`, `isIframe`, `isOverlayOpen`, `clickUpdateOrRefresh`, `SPAContentRefresh`) are left out: they would reload the overlay in the middle of a save.
+`beforeUpdate`, `afterUpdate`, `beforeRemove` and `afterRemove` run **both** on the page and in the library (`afterAdd` can too, when a library save finds the item gone and creates it). In these, guard any DOM or `sh` use (except `sh.options`) with `if (data.context === "page")`.
+
+**Available in library hooks:**
+
+- `sh.options`.
+- `fetch`, not limited by CORS, with `{ signal }`. The browser drops forbidden request headers such as `Cookie`, `User-Agent`, `Referer` and `Origin`. The response has `status`, `ok`, `headers`, `text()`, `json()`, `bytes()`, `arrayBuffer()` and a readable `body`; `blob()` and `formData()` throw. The signal stops the wait for the response, not the reading of its body afterwards.
+- `AbortController` and `AbortSignal`, including `AbortSignal.timeout`, `AbortSignal.any` and `AbortSignal.abort`. The default reasons are an `Error` named `AbortError` or `TimeoutError`.
+- `setTimeout` and `clearTimeout`.
+- `console`. The lines reach the browser console when the hook ends, so a hook that times out prints none.
+- Modern JavaScript built-ins: `URL` (with `URL.parse` and `URL.canParse`), `URLSearchParams`, `Headers`, `TextEncoder`, `TextDecoder`, `atob`, `btoa`, `structuredClone`, `crypto.randomUUID`, `crypto.getRandomValues`, `Map`, `Set`, `RegExp` and typed arrays.
+
+**Not available in library hooks:**
+
+- No DOM, no `window`, no `sh` helpers, no extension APIs.
+- No `setInterval`, `FormData`, `Blob`, `Request`, `Response`, `DOMParser`, `WebSocket`, `crypto.subtle`, `Intl`, `eval`, `new Function`, `Proxy`, `Reflect`, `#private` class fields, or `new` on a plain function (use a class).
+- `fetch`, `setTimeout`, `clearTimeout`, `AbortController` and `AbortSignal` are not properties of `globalThis`: call them by their bare names.
+
+Page hooks get a small `sh` with `sh.options` and the helpers that need no item: `sleep`, `toBase36`, `getUniqueIdFromString`, `getQueryParam`, `getQueryParams`, `getMicroData`, `getOgImage`, `decodeHtmlEntities`, `log`, `waitFor` and `clickRemove`. The overlay helpers (`setDetails`, `watchSPA`, `iframe.*`, `isIframe`, `isOverlayOpen`, `clickUpdateOrRefresh`, `SPAContentRefresh`) are left out: they would reload the overlay in the middle of a save.
 
 ### Input
 
-The hook's text is the body of an `async` function. It gets `data` (and `sh` on the page):
+The hook's text is the body of an `async` function. It gets `data` and `sh` (in the library `sh` holds only `sh.options`):
 
 ```ts
 type data = {
@@ -735,14 +782,14 @@ type data = {
 };
 ```
 
-`$Key` constants are put into the hook's text before it runs, when "replace with key" is on (as for covers).
+Page and library hooks, including bulk actions, expand `$Key` in the hook body when **Shorten URLs when saving** is on. They use the same text replacement as site scripts. A local hook reads the profile's settings. A remote hook reads the server's settings, and an open clip overlay checks for updates when a hook runs. `data.siteData` is the site with your settings applied; its code still has `$Key` as written.
 
 ### The return value
 
 - **Before hooks** let the action go ahead only when they `return true` within 10 seconds without throwing. No `return`, `false`, any other value (`1`, `"true"`), an error, a syntax error or a timeout all block the action, and TagApp shows which hook of which site blocked it and why.
 - `beforeAdd` and `beforeUpdate` may change `data.contentDetails` in place and then `return true`; the changed item is what gets saved. If the result is not a valid item, or its `id` changed, the action is blocked with the reason. Changes made by `beforeRemove` are ignored.
 - **After hooks**: the return value is ignored. An error or timeout is shown as a warning and changes nothing.
-- A timeout cannot stop a script that is still running. In the library its sandbox page is thrown away; on the page the script keeps running until it ends or the tab is reloaded.
+- In the library a timeout stops the hook and aborts its requests. On the page it cannot stop a script that is still running: it keeps running until it ends or the tab is reloaded.
 
 ```js
 // beforeAdd: refuse items without a cover, tag the rest
@@ -761,6 +808,8 @@ Bulk remove and bulk tag update run the hook of each item whose site has it, at 
 
 ```ts
 type SiteData = {
+  id?: string | undefined;
+  version?: string | undefined;
   name: string;
   hosts: string[];
   script: string;
@@ -782,8 +831,6 @@ type SiteData = {
   mainWorld?: boolean | undefined;
   // true = also run the script in matching iframes; the overlay stays in the top frame (absent = off).
   allFrames?: boolean | undefined;
-  // File path normalised to file:///, or http(s) URL: fetched on every page load; `script` is then only the fallback, run when the fetch fails.
-  scriptUrl?: string | undefined;
   download?:
     | {
         presets: {
@@ -796,7 +843,16 @@ type SiteData = {
         };
       }
     | undefined;
+  options?: SiteOption[] | undefined;
 };
+
+// Every option also has a key, a label and an optional description.
+type SiteOption = { key: string; label: string; description?: string | undefined } & (
+  | { type: "switch"; default: boolean }
+  | { type: "text"; default: string }
+  | { type: "number"; default: number; min?: number | undefined; max?: number | undefined }
+  | { type: "choice"; default: string; choices: { label: string; value: string }[] }
+);
 
 type ContentWebType = {
   id: string;
@@ -836,6 +892,9 @@ interface SiteContentDetails {
   contentUrls?: string[]; // gallery slide URLs, see section 4
   extraData?: string;
   groups?: string[]; // group titles, see section 4
+  scope?: string; // defaults to site
+  rawTags?: string[]; // un-namespaced source tags/genres
+  tagCandidates?: string[]; // formatted Parent:Value candidates
 }
 ```
 

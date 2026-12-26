@@ -9,6 +9,22 @@
 
 Each folder in `extractors/` has a `script.<label>.js` and `site.json`. Add a site with `bun tools/new-site.ts <slug> --name "Site Name" --host www.example.com`, then complete the generated files and update `Supported.md`. See `Scripting Guide.md` for authoring and verification.
 
+## Before you change a site script
+
+1. Could someone want another value here? Make it a site setting or an option.
+2. Does this rename or remove an option, or change how item ids are made? That can break settings or saved items: ask first.
+3. Has the version gone up?
+
+## Versions
+
+Each `site.json` has an `id` (the folder name; never change it) and a `version`. The build compares every script half with the bundle at git `HEAD` and fails when one changed without a higher version. Raise:
+
+- the last number (`1.0.1`) for a fix that keeps settings and coverage as they are;
+- the middle number (`1.1.0`) for something new: an option, a hook, another kind of page, more details;
+- the first number (`2.0.0`) for a change that can break settings or saved items.
+
+Raise it once per commit, not once per build. `site.json` must not contain `user` or `installed`; TagApp writes those.
+
 ## Site host and navigation checks
 
 - Support English hosts. Skip language-specific subdomains. Check both the bare and `www` host with a bounded redirect-following request, for example `curl -sSIL --max-time 5 -o /dev/null -w '%{http_code} %{url_effective}\n' https://<host>/`. Use the final host when one redirects, and keep both when both serve the English site independently. A blocked request or timeout leaves the redirect unverified.
@@ -23,8 +39,4 @@ For medium and large documentation tasks, assign documentation writing and updat
 
 ## Required workflow for changes
 
-Build and validate changes, commit the affected files with the rebuilt `bundles/sfw-sites.json`, then push. For local deployment, follow `AGENTS.local.md` when present. Deploy and verify the affected profiles before closing out the work.
-
-## Deck integration
-
-When asked to connect an extractor to Deck, add `/* __DECK_HELPER__ */` before its script code and call `deckHelper.enrich(details, { scope, genres, signal, onPush })` after extraction succeeds. Use the existing watcher signal where available and forward live updates through `sh.setDetails`. The helper reads the `DECK` and `DECK_LIB` constants from TagApp settings—do not hardcode personal connection values in scripts or bundles.
+Build and validate changes, run `bun test`, commit the affected files with the rebuilt `bundles/sfw-sites.json`, then push. For local deployment, follow `AGENTS.local.md` when present. Deploy and verify the affected profiles before closing out the work.
