@@ -115,6 +115,19 @@ function postText(article) {
   return byDir?.textContent.trim() || "";
 }
 
+function uniqueTags(tags) {
+  const seen = new Set();
+  return tags.filter((tag) => {
+    const key = tag.toLowerCase();
+    return key && !seen.has(key) && seen.add(key);
+  });
+}
+
+function hashtags(text) {
+  const runs = text.replace(/https?:\/\/\S+/g, " ").matchAll(/(?<![\p{L}\p{M}\p{N}_&/])(?:#[\p{L}\p{M}\p{N}_]+)+/gu);
+  return [...runs].flatMap(([run]) => run.slice(1).split("#")).filter((tag) => /[^\p{N}_]/u.test(tag));
+}
+
 function splitComment(rawText) {
   const text = rawText.replace(/\r\n?/g, "\n").trim();
   if (!text) return { title: "", rest: "" };
@@ -224,6 +237,9 @@ function extractArticle(article, info, trigger) {
   const { title, rest } = splitComment(ownText || quotedText);
   details.title = title
     || (/^i(?:\/web)?$/.test(info.author) ? `X post ${info.id}` : `Post by @${info.author}`);
+
+  details.rawTags = uniqueTags(hashtags(`${ownText}\n${quotedText}`));
+  details.tagCandidates = /^i(?:\/web)?$/.test(info.author) ? [] : [`User:${info.author}`];
 
   const extraParts = [];
   if (rest) extraParts.push(rest);

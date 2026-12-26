@@ -12,6 +12,19 @@ function cleanCoverUrl(raw, id) {
     : `https://i.ytimg.com/vi/${id}/hqdefault.jpg`;
 }
 
+function uniqueTags(tags) {
+  const seen = new Set();
+  return tags.filter((tag) => {
+    const key = tag.toLowerCase();
+    return key && !seen.has(key) && seen.add(key);
+  });
+}
+
+function hashtags(text) {
+  const runs = text.replace(/https?:\/\/\S+/g, " ").matchAll(/(?<![\p{L}\p{M}\p{N}_&/])(?:#[\p{L}\p{M}\p{N}_]+)+/gu);
+  return [...runs].flatMap(([run]) => run.slice(1).split("#")).filter((tag) => /[^\p{N}_]/u.test(tag));
+}
+
 sh.watchSPA(async ({ url, signal }) => {
   const id = videoId(url);
   if (!id) return null;
@@ -39,5 +52,10 @@ sh.watchSPA(async ({ url, signal }) => {
     url: `https://www.youtube.com/watch?v=${id}`,
     cover: cleanCoverUrl(rawCover, id),
     downloadType: "yt-dlp",
+    rawTags: uniqueTags([
+      ...(video.keywords ?? []).map((keyword) => keyword.replace(/^#/, "").trim()),
+      ...hashtags(`${video.title}\n${video.shortDescription ?? ""}`),
+    ]),
+    tagCandidates: video.author ? [`User:${video.author}`] : [],
   };
 }, { key: (_target, url) => videoId(url) });

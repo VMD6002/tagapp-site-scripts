@@ -16,8 +16,33 @@ Use the [Scripting Guide](Scripting%20Guide.md) for the API and [Supported sites
 | A site was removed from the bundle but still runs | Import merges by site name. Remove the old entry from the affected profile explicitly, then verify both stored settings and registration. | General guidance |
 | Registration passes but Clip is empty | Check site data, runner errors, and the parsed Clip identifier and download type separately. Report fixture results, live browser results, and actual download results separately. | X ([script.x.js](extractors/x/script.x.js)) and general verification |
 | Choosing or colliding on an identifier prefix | Use the extractor folder `<slug>` (lowercased alphanumerics, hyphens stripped) as `<prefix>` (`new-site.ts` pre-fills `<prefix>_`). Choose new slugs from the canonical site's SLD (using a distinct service subdomain on shared hosts, or adding the TLD/established site name when ambiguous). Use an infix for separate ID spaces or aggregator sources (deriving source slugs by the same rule), share the primary site's prefix across sister sites sharing one ID space, and reuse the source site's prefix for cross-site embeds. Never rename an already-indexed prefix or infix. | General guidance (all extractors, e.g. YouTube ([script.youtube.js](extractors/youtube/script.youtube.js)), X ([script.x.js](extractors/x/script.x.js))) |
+| Hashtags or tag links on the page belong to another item | Read tags from data already matched to the item's ID: its own post element, its player data, or metadata whose URL has the same ID. Page-wide hashtag links also come from comments, recommendations and preloaded items. Metadata can stay on the first item after an in-page click, so compare IDs on every run. | Instagram ([script.instagram.js](extractors/instagram/script.instagram.js)), DeviantArt ([script.deviantart.js](extractors/deviantart/script.deviantart.js)), Facebook ([script.facebook.js](extractors/facebook/script.facebook.js)) |
 
 When adding a finding, record the **route shape or setup**, **what went wrong**, **the fix or diagnostic**, **the script where it was observed** (using a repository-relative Markdown link), and **how it was verified** (keeping verified and unverified checks separate). Update the existing entry when a finding changes. Use generic URLs and omit account details and media tokens.
+
+## Page tags
+
+Every script sends what the page itself says about the item. Hashtags lose the `#`, duplicates that differ only in case are dropped, number-only hashtags (`#1`) and `#` parts of links are skipped. An item without tags sends none.
+
+| Site | `rawTags` | `tagCandidates` | `scope` |
+| --- | --- | --- | --- |
+| [YouTube](extractors/youtube/script.youtube.js) | The video's `keywords`, then hashtags in its title and description | `User:<channel name>` | site |
+| [X](extractors/x/script.x.js) | Hashtags in the post's text, plus the quoted post's when the clip is that post's media | `User:<handle>` of the outer post; none on `/i/web/status/` | site |
+| [Reddit](extractors/reddit/script.reddit.js) | The post's flair (Reddit posts have no tags) | `User:<author>` unless deleted, `Subreddit:<name>` unless it is a profile post; none for the original of a crossposted gallery, whose author is not on the page | `Reddit/r/<name>` or `Reddit/u/<name>` |
+| [DeviantArt](extractors/deviantart/script.deviantart.js) | The artwork's tag links (`a[data-tagname]`), first list only | `Artist:<name in the address>` | site |
+| [Instagram](extractors/instagram/script.instagram.js) | Hashtags in the caption inside `og:title`, only if `og:url` has the same shortcode | `User:<name in og:url>` | site |
+| [Facebook](extractors/facebook/script.facebook.js) | Hashtags in the post's own message, else in its matched `og:description` | `User:<page name>` only when the address names the page and the post links to it | site |
+
+**Seen on live public pages (2026-12-26, through `browse`):**
+
+- YouTube watch page: `keywords`, `author` and `shortDescription` are in the `videoDetails` of the player response.
+- X search results: hashtags are `/hashtag/` links inside the post's `[lang]` text. Quoted posts can show them as plain text, so the script reads the text and not the links.
+- Reddit listings and a post page: `shreddit-post-flair` is a direct child of the post in listings and sits in a `div[slot="post-flair"]` child on the post page. It is empty when the post has no flair.
+- DeviantArt artwork page: all tags share one parent, and recommended thumbnails had no `data-tagname`. After a click on another artwork the title and tags changed, but the canonical link and `og:url` stayed on the first one, so the script publishes nothing until a reload.
+- Instagram post and Reel pages: there was no `main article`. A Reel page held `/explore/tags/` links of other people's Reels, and none of its own. After a click on another post `og:url` stayed on the first one. The script therefore clears the clip on any post other than the one the page loaded with. The clicked post had a `/<name>/p/<id>/` address, which `matchPatterns` does not cover on a fresh load.
+- Facebook, signed out: a post page has the message in the post's `role="article"`, comments are nested articles labelled `Comment by …`, and the post links to its page. Hashtags in page titles carry invisible direction marks, which the script removes.
+
+**Not verified live:** the built scripts running in TagApp (only [fixtures](extractors/page-tags.test.ts) ran them), Shorts, a Facebook message that contains a hashtag, Facebook signed in or on `m.facebook.com`, and in-page navigation on YouTube, X, Reddit and Facebook (fixtures only). Facebook groups get no scope, because their address often has only a number.
 
 ## Shared extractors
 
@@ -30,4 +55,4 @@ When adding a finding, record the **route shape or setup**, **what went wrong**,
 
 - **Reddit** ([script.reddit.js](extractors/reddit/script.reddit.js), [site.json](extractors/reddit/site.json)): Uses the active Shreddit post in feeds and matches the permalink on detail pages across `www.reddit.com` and `sh.reddit.com`. For `v.redd.it`, uses the post’s HLS playlist. Check crossposted galleries and late player hydration as separate cases.
 - **Facebook** ([script.facebook.js](extractors/facebook/script.facebook.js), [site.json](extractors/facebook/site.json)): Registers separate desktop (`www.facebook.com`) and mobile (`m.facebook.com`) hosts on supported permalink routes. Confirms Open Graph / canonical metadata belongs to the active item before using it, scopes video and photo selectors to the matching article (excluding comments and replies), and clears the clip on `sh.watchSPA` transitions when leaving the item. Reels and Watch can preload unrelated videos; feed entry is outside the current scope. **Verification:** Fixtures and registration passed; live extraction is still unverified.
-- **Instagram** ([script.instagram.js](extractors/instagram/script.instagram.js), [site.json](extractors/instagram/site.json)): Extracts standalone posts (`/p/*`), Reels (`/reel/*`, `/reels/*`), and `/tv/*` on `www.instagram.com`. A redirected or gated page can expose generic metadata; check that the returned clip belongs to the requested shortcode.
+- **Instagram** ([script.instagram.js](extractors/instagram/script.instagram.js), [site.json](extractors/instagram/site.json)): Extracts standalone posts (`/p/*`), Reels (`/reel/*`, `/reels/*`), and `/tv/*` on `www.instagram.com`. A redirected or gated page can expose generic metadata; check that the returned clip belongs to the requested shortcode. The clip clears when the page moves to another post without a reload.
