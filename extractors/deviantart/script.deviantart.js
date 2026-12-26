@@ -2,6 +2,14 @@ function deviationId(url) {
   return url.pathname.match(/^\/[^/]+\/art\/[^/]+-(\d+)\/?$/)?.[1] ?? null;
 }
 
+function uniqueTags(tags) {
+  const seen = new Set();
+  return tags.filter((tag) => {
+    const key = tag.toLowerCase();
+    return key && !seen.has(key) && seen.add(key);
+  });
+}
+
 function mediaUrl(value) {
   if (!value) return null;
   const url = URL.parse(value, location.href);
@@ -114,6 +122,9 @@ sh.watchSPA(async ({ url, signal }) => {
   if (hasExplicitExpiry(content)) defaultTags.push("local:expiring-content-url");
   if (hasExplicitExpiry(cover)) defaultTags.push("local:expiring-cover-url");
 
+  const tagList = document.querySelector("main a[data-tagname], [role=main] a[data-tagname]")?.parentElement;
+  const tags = [...(tagList?.querySelectorAll("a[data-tagname]") ?? [])];
+
   return {
     identifier: `deviantart_${id}`,
     title,
@@ -122,5 +133,7 @@ sh.watchSPA(async ({ url, signal }) => {
     contentUrl: content.href,
     downloadType: "direct",
     defaultTags,
+    rawTags: uniqueTags(tags.map((tag) => tag.getAttribute("data-tagname"))),
+    tagCandidates: [`Artist:${url.pathname.split("/")[1]}`],
   };
 }, { key: (_target, url) => deviationId(url) });

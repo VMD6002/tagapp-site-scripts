@@ -155,6 +155,11 @@ const classify = (post, trigger, signal) => {
   const subName = attr(post, "subreddit-name");
   const sub = attr(post, "subreddit-prefixed-name") || (subName ? `r/${subName}` : "");
   const author = attr(post, "author");
+  const flair = clean(post.querySelector(':scope > [slot="post-flair"]')?.textContent);
+  const tagCandidates = [
+    author && author !== "[deleted]" && `User:${author}`,
+    sub.startsWith("r/") && `Subreddit:${sub.slice(2)}`,
+  ].filter(Boolean);
   const href = attr(post, "content-href", "url");
   const hrefUrl = parseUrl(href);
   const hrefInfo = postPath(hrefUrl);
@@ -168,9 +173,14 @@ const classify = (post, trigger, signal) => {
     title: title || postId,
     defaultTags: ["Site:Reddit"],
     extraData: `\n${extra}`,
+    scope: sub ? `Reddit/${sub}` : "Reddit",
+    rawTags: flair ? [flair] : [],
+    tagCandidates,
   });
   const gallery = ({ id, urls }) => {
-    const base = id && id !== postId ? reddit(id, `${BASE}/comments/${id}`) : reddit(postId, fullPermalink);
+    const base = id && id !== postId
+      ? { ...reddit(id, `${BASE}/comments/${id}`), tagCandidates: [] }
+      : reddit(postId, fullPermalink);
     return { ...base, downloadType: "direct-gallery", contentUrls: urls, cover: urls[0] };
   };
 
